@@ -204,13 +204,18 @@ void RL_Sim::RobotControl()
         auto it = this->fsm.states_.find("RLFSMStateCrosswall");
         if (it != this->fsm.states_.end())
         {
-            auto crosswall_state = std::dynamic_pointer_cast<atdog2_fsm::RLFSMStateCrosswall>(it->second);
-            if (crosswall_state && crosswall_state->cross_wall_state)
+            std::atomic<int>* action_pause = nullptr;
+            if (auto crosswall_state = std::dynamic_pointer_cast<atdog2_fsm::RLFSMStateCrosswall>(it->second)) {
+                if (crosswall_state->cross_wall_state) action_pause = &crosswall_state->cross_wall_state->action_pause;
+            } else if (auto crosswall_state = std::dynamic_pointer_cast<atdog3_fsm::RLFSMStateCrosswall>(it->second)) {
+                if (crosswall_state->cross_wall_state) action_pause = &crosswall_state->cross_wall_state->action_pause;
+            }
+            if (action_pause)
             {
                 const int pause = (this->control.current_keyboard == Input::Keyboard::P) ? 1 : 0;
-                if (crosswall_state->cross_wall_state->action_pause.load() != pause)
+                if (action_pause->load() != pause)
                 {
-                    crosswall_state->cross_wall_state->action_pause.store(pause);
+                    action_pause->store(pause);
                     std::cout << LOGGER::INFO << (pause ? "Cross-wall PAUSED (hold)" : "Cross-wall RESUMED") << std::endl;
                 }
             }

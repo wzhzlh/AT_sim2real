@@ -273,6 +273,15 @@ public:
     void TorqueProtect(const std::vector<float> &origin_output_dof_tau);
     void AttitudeProtect(const std::vector<float> &quaternion, float pitch_threshold, float roll_threshold);
 
+    // Wheel parking brake, matching robot_lab DogW1WheelVelocityAction.
+    // Applies zero velocity target + finite-torque position hold when the SE(2)
+    // command is stationary. No-op unless the brake_* params exist in the yaml.
+    void ApplyWheelBrake(const RobotState<float> &state, RobotCommand<float> *command);
+    bool wheel_brake_locked_ = false;
+    std::vector<float> wheel_brake_hold_;
+    std::vector<float> wheel_brake_dq_filt_;  // low-passed wheel speed for the damping term
+    std::vector<float> wheel_brake_tau_;      // last commanded hold effort (slew limiting)
+
     // rl module
     std::unique_ptr<InferenceRuntime::Model> model;
     // output buffer

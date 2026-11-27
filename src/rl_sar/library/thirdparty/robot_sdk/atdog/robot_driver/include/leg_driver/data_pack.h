@@ -14,9 +14,11 @@ typedef struct {
 } MotorTarget_t;
 
 typedef struct {
-    float omega;
-    float torque;
-    // float kd;
+    float rad;                 // 目标轮子角度 (rad)，停车保持用
+    float omega;               // 目标轮子角速度 (rad/s)
+    float torque;              // 前馈力矩 (N·m)
+    float kp;                  // 位置增益
+    float kd;                  // 电机侧速度增益（下位机 run.h: WheelTarget_t.kd）
 } WheelTarget_t;
 
 typedef struct {
@@ -55,6 +57,7 @@ typedef struct {
 } MotorState_t;
 
 typedef struct {
+    float rad;                 // 相对上电位置的轮子角度 (rad)
     float omega;
     float torque;
 } WheelState_t;
@@ -72,27 +75,29 @@ typedef struct {
 } Remotepack_t;
 
 // 包类型为0——全功能包
+// 下位机 run.h MotorStatePack_t：4 + 4*48 + 48 + 2 + 4 = 250 bytes
+typedef struct {
+    int pack_type;
+    LegState_t leg[4];
+    WheelState_t wheel[4];     // 下位机额外上报的轮子状态副本
+    uint16_t watch_dog;        // 掉线电机位标志
+    uint32_t timestamp;
+} DogStatePack3_t;
+
+// 保留旧 pack0 定义以兼容其它固件；下位机 run.h 当前不发送该包。
 typedef struct {
     int pack_type;
     LegState_t leg[4];
     IMU_t imu;
-    uint16_t motor_state;
-    uint32_t time;
+    uint16_t watch_dog;
+    uint32_t timestamp;
 } DogStatePack0_t;
 
-
-// 包类型为1——无IMU数据
-typedef struct {
-    int pack_type;
-    LegState_t leg[4];
-    uint16_t motor_state;
-    uint32_t time;
-} DogStatePack3_t;
-
+// 下位机 run.h MotorTargetPack_t：4 + 4*(3*20+20) + 4 = 328 bytes
 typedef struct {
     int pack_type;
     LegTarget_t leg[4];
-    uint32_t time;
+    uint32_t timestamp;
 } DogTargetPack_t;
 
 

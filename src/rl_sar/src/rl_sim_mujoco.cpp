@@ -358,6 +358,13 @@ void RL_Sim::RobotControl()
     this->control.last_keyboard = Input::Keyboard::None;
     this->control.current_gamepad = Input::Gamepad::None;
 
+    // Same wheel parking brake as the real dog_w1 deployment.
+    if (this->rl_init_done && this->fsm.current_state_ &&
+        this->fsm.current_state_->GetStateName() == "RLFSMStateRLLocomotion")
+    {
+        this->ApplyWheelBrake(this->robot_state, &this->robot_command);
+    }
+
     this->SetCommand(&this->robot_command);
 }
 
@@ -523,6 +530,7 @@ std::vector<float> RL_Sim::Forward()
         return this->obs.actions;
     }
 
+    if (gait_clock.AdvancesBeforeObservation()) UpdateGaitClock();
     std::vector<float> clamped_obs = this->ComputeObservation();
 
     std::vector<float> actions;
@@ -539,7 +547,7 @@ std::vector<float> RL_Sim::Forward()
 
     // Advance the gait clock once per control step, after this step's
     // observation has been consumed, so the next observation carries it.
-    this->UpdateGaitClock();
+    if (!gait_clock.AdvancesBeforeObservation()) this->UpdateGaitClock();
 
     if (!this->params.Get<std::vector<float>>("clip_actions_upper").empty() && !this->params.Get<std::vector<float>>("clip_actions_lower").empty())
     {

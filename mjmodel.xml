@@ -1,0 +1,512 @@
+<mujoco model="dog_w1 obstacle course">
+  <compiler angle="radian" meshdir="assets/"/>
+
+  <option impratio="100" cone="elliptic"/>
+
+  <size nkey="1"/>
+
+  <statistic extent="8" center="0 0 0.5"/>
+
+  <visual>
+    <global offwidth="1920" offheight="1080"/>
+    <headlight ambient="0.3 0.3 0.3" diffuse="0.1 0.1 0.1" specular="0 0 0"/>
+    <rgba haze="0 0 0 0"/>
+  </visual>
+
+  <default>
+    <geom group="2" friction="1 0.05 0.01" rgba="0.5 0.5 0.9 0.4"/>
+    <default class="dog_w1">
+      <joint armature="0.01" damping="0.1" frictionloss="0.2"/>
+      <geom type="mesh" friction="1 0.005 0.0001" rgba="0.5 0.5 0.5 1"/>
+      <general ctrlrange="-23.5 23.5"/>
+    </default>
+    <default class="green">
+      <geom rgba="0.25 0.55 0.2 1"/>
+    </default>
+    <default class="yellow">
+      <geom rgba="1 0.9 0.1 1"/>
+    </default>
+    <default class="gray">
+      <geom rgba="0.35 0.35 0.35 1"/>
+    </default>
+    <default class="blue">
+      <geom rgba="0.35 0.5 0.75 1"/>
+    </default>
+    <default class="red">
+      <geom contype="0" conaffinity="0" rgba="1 0.1 0.1 1"/>
+    </default>
+    <default class="tire">
+      <geom size="0.055 0.065 0.0825" type="box" rgba="0.08 0.08 0.08 1"/>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" colorspace="auto" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texrepeat="5 5" texuniform="true" reflectance="0.2"/>
+    <mesh name="base_link" content_type="model/stl" file="base_link.STL"/>
+    <mesh name="lb_link1" content_type="model/stl" file="lb_link1.STL"/>
+    <mesh name="lb_link2" content_type="model/stl" file="lb_link2.STL"/>
+    <mesh name="lb_link3" content_type="model/stl" file="lb_link3.STL"/>
+    <mesh name="lb_link4" content_type="model/stl" file="lb_link4.STL"/>
+    <mesh name="lf_link1" content_type="model/stl" file="lf_link1.STL"/>
+    <mesh name="lf_link2" content_type="model/stl" file="lf_link2.STL"/>
+    <mesh name="lf_link3" content_type="model/stl" file="lf_link3.STL"/>
+    <mesh name="lf_link4" content_type="model/stl" file="lf_link4.STL"/>
+    <mesh name="rb_link1" content_type="model/stl" file="rb_link1.STL"/>
+    <mesh name="rb_link2" content_type="model/stl" file="rb_link2.STL"/>
+    <mesh name="rb_link3" content_type="model/stl" file="rb_link3.STL"/>
+    <mesh name="rb_link4" content_type="model/stl" file="rb_link4.STL"/>
+    <mesh name="rf_link1" content_type="model/stl" file="rf_link1.STL"/>
+    <mesh name="rf_link2" content_type="model/stl" file="rf_link2.STL"/>
+    <mesh name="rf_link3" content_type="model/stl" file="rf_link3.STL"/>
+    <mesh name="rf_link4" content_type="model/stl" file="rf_link4.STL"/>
+  </asset>
+
+  <worldbody>
+    <geom name="ground" size="50 50 0.3" type="plane" material="groundplane"/>
+    <geom class="green" size="1.5 0.2 0.05" pos="-1.8 2 0.05" type="box"/>
+    <light name="light" pos="0 0 8" type="directional"/>
+    <body name="base" childclass="dog_w1" pos="0 0 0.32">
+      <inertial pos="-0.0147865 -0.000240844 0.0603882" quat="0.000425746 0.707116 -0.000425758 0.707097" mass="4.35143" diaginertia="0.00658286 0.00580527 0.00569038"/>
+      <joint name="float_joint" type="free"/>
+      <geom rgba="0.698039 0.698039 0.698039 1" mesh="base_link"/>
+      <site name="imu" size="0.01" pos="0.1 0 0"/>
+      <camera name="tag_camera" quat="-0.5 -0.5 0.5 0.5" pos="0.1948 0 0.1465" fovy="60"/>
+      <body name="FL_hip" pos="0.19659 0.060001 0.066987" quat="0.499998 0.5 0.500002 0.5">
+        <inertial pos="0.00918713 -0.000321831 0.0522318" quat="0.665862 0.746053 -0.00435199 -0.00369498" mass="0.646217" diaginertia="0.000667815 0.000391847 0.00033032"/>
+        <joint name="FL_hip_joint" range="-0.7 1.5" actuatorfrcrange="-23.5 23.5"/>
+        <geom rgba="0.866667 0.909804 1 1" mesh="lf_link1"/>
+        <body name="FL_thigh" pos="0.029297 0.00034067 0.060013" quat="0.50527 -0.5003 0.499702 -0.494672">
+          <inertial pos="0.0398998 0.000842805 0.0541383" quat="0.006879 0.707085 -0.0067763 0.707063" mass="1.20187" diaginertia="0.00292496 0.00233018 0.000666898"/>
+          <joint name="FL_thigh_joint" range="-2.4 2.4" actuatorfrcrange="-23.5 23.5"/>
+          <geom rgba="1 1 1 1" mesh="lf_link2"/>
+          <body name="FL_calf" pos="0.20708 0.0041282 0.0743" quat="0.7042 0 0 -0.710001">
+            <inertial pos="0.145526 5.3577e-05 0.020451" quat="-0.00043488 0.707125 0.000555255 0.707088" mass="1.04116" diaginertia="0.00187888 0.00138643 0.000544261"/>
+            <joint name="FL_calf_joint" range="-1 4.14159" actuatorfrcrange="-23.5 23.5"/>
+            <geom rgba="0.776471 0.756863 0.737255 1" mesh="lf_link3"/>
+            <body name="FL_foot" pos="0.22 -1.3338e-05 0.0573">
+              <inertial pos="-8.07322e-07 1.32257e-05 -0.00770015" quat="0.275139 0.651382 -0.275139 0.651382" mass="0.393895" diaginertia="0.00177587 0.000938921 0.000938859"/>
+              <joint name="FL_foot_joint" actuatorfrcrange="-23.5 23.5" limited="false"/>
+              <geom rgba="1 1 1 1" mesh="lf_link4"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="FR_hip" pos="0.19659 -0.059999 0.066987" quat="0.502278 0.49771 0.502281 0.49771">
+        <inertial pos="-0.00918454 0.000345919 0.0523929" quat="0.746066 0.665872 0.000185043 -3.15028e-05" mass="0.646217" diaginertia="0.000667815 0.000391847 0.00033032"/>
+        <joint name="FR_hip_joint" range="-1.5 0.7" actuatorfrcrange="-23.5 23.5"/>
+        <geom rgba="0.866667 0.909804 1 1" mesh="rf_link1"/>
+        <body name="FR_thigh" pos="-0.029301 1.2411e-05 0.059987" quat="0.499798 0.5002 -0.499802 -0.5002">
+          <inertial pos="0.0272907 0.000595975 0.0525453" quat="0.00688162 0.707085 -0.00677366 0.707063" mass="1.11774" diaginertia="0.00286563 0.00229977 0.000636485"/>
+          <joint name="FR_thigh_joint" range="-2.4 2.4" actuatorfrcrange="-23.5 23.5"/>
+          <geom rgba="0.866667 0.909804 1 1" mesh="rf_link2"/>
+          <body name="FR_calf" pos="0.20706 0.0041287 0.0753" quat="0.707388 0 0 0.706825">
+            <inertial pos="0.145526 5.35768e-05 0.019451" quat="-0.000434884 0.707125 0.000555256 0.707088" mass="1.04116" diaginertia="0.00187888 0.00138643 0.000544261"/>
+            <joint name="FR_calf_joint" range="-4.14159 1" actuatorfrcrange="-23.5 23.5"/>
+            <geom rgba="0.698039 0.698039 0.698039 1" mesh="rf_link3"/>
+            <body name="FR_foot" pos="0.22 0 0.0563">
+              <inertial pos="-2.71736e-07 -1.12565e-07 -0.00770015" quat="0.275139 0.651382 -0.275139 0.651382" mass="0.393895" diaginertia="0.00177587 0.000938921 0.000938859"/>
+              <joint name="FR_foot_joint" actuatorfrcrange="-23.5 23.5" limited="false"/>
+              <geom rgba="0.298039 0.298039 0.298039 1" mesh="rf_link4"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="RL_hip" pos="-0.196608 0.0599992 0.0669868" quat="0.5 -0.5 -0.5 0.5">
+        <inertial pos="0.00918442 -0.000345927 0.0523929" quat="0.665872 0.746066 -3.1498e-05 0.000185041" mass="0.646217" diaginertia="0.000667815 0.000391847 0.00033032"/>
+        <joint name="RL_hip_joint" range="-1.5 0.7" actuatorfrcrange="-23.5 23.5"/>
+        <geom rgba="0.866667 0.909804 1 1" mesh="lb_link1"/>
+        <body name="RL_thigh" pos="0.029301 -1.2418e-05 0.059987" quat="0.500198 0.4998 0.500202 0.4998">
+          <inertial pos="0.027294 0.000600322 0.0525453" quat="0.00688162 0.707085 -0.00677366 0.707063" mass="1.11774" diaginertia="0.00286563 0.00229977 0.000636485"/>
+          <joint name="RL_thigh_joint" range="-2.4 2.4" actuatorfrcrange="-23.5 23.5"/>
+          <geom rgba="0.698039 0.698039 0.698039 1" mesh="lb_link2"/>
+          <body name="RL_calf" pos="0.20706 0.00413308 0.0753" quat="0.707388 0 0 -0.706825">
+            <inertial pos="0.145526 5.35772e-05 0.019451" quat="-0.000434893 0.707125 0.000555266 0.707088" mass="1.04116" diaginertia="0.00187888 0.00138643 0.000544261"/>
+            <joint name="RL_calf_joint" range="-1 4.14159" actuatorfrcrange="-23.5 23.5"/>
+            <geom rgba="1 1 1 1" mesh="lb_link3"/>
+            <body name="RL_foot" pos="0.22 -1.3338e-05 0.0563">
+              <inertial pos="-8.07619e-07 1.32258e-05 -0.00770015" quat="0.275139 0.651382 -0.275139 0.651382" mass="0.393895" diaginertia="0.00177587 0.000938921 0.000938859"/>
+              <joint name="RL_foot_joint" actuatorfrcrange="-23.5 23.5" limited="false"/>
+              <geom rgba="0.298039 0.298039 0.298039 1" mesh="lb_link4"/>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="RR_hip" pos="-0.19661 -0.059999 0.067013" quat="0.499998 -0.5 -0.500002 0.5">
+        <inertial pos="-0.00918442 0.000451194 0.0522318" quat="0.746066 0.665872 -0.000170311 1.81874e-05" mass="0.646217" diaginertia="0.000667814 0.000391847 0.00033032"/>
+        <joint name="RR_hip_joint" range="-0.7 1.5" actuatorfrcrange="-23.5 23.5"/>
+        <geom rgba="0.698039 0.698039 0.698039 1" mesh="rb_link1"/>
+        <body name="RR_thigh" pos="-0.029301 1.4033e-05 0.060013" quat="0.499998 -0.5 -0.500002 0.5">
+          <inertial pos="0.0273107 -0.000485261 0.0525453" quat="-0.00719908 0.707081 0.00730058 0.707059" mass="1.11774" diaginertia="0.00286563 0.00229977 0.000636485"/>
+          <joint name="RR_thigh_joint" range="-2.4 2.4" actuatorfrcrange="-23.5 23.5"/>
+          <geom rgba="0.698039 0.698039 0.698039 1" mesh="rb_link2"/>
+          <body name="RR_calf" pos="0.20708 -0.0041113 0.0753" quat="0.707388 0 0 0.706825">
+            <inertial pos="0.145526 5.35768e-05 0.019451" quat="-0.000434894 0.707125 0.000555267 0.707088" mass="1.04116" diaginertia="0.00187888 0.00138643 0.000544261"/>
+            <joint name="RR_calf_joint" range="-4.14159 1" actuatorfrcrange="-23.5 23.5"/>
+            <geom rgba="0.796078 0.823529 0.937255 1" mesh="rb_link3"/>
+            <body name="RR_foot" pos="0.22 -1.3338e-05 0.0563">
+              <inertial pos="-8.07328e-07 1.32257e-05 -0.00770015" quat="0.275139 0.651382 -0.275139 0.651382" mass="0.393895" diaginertia="0.00177587 0.000938921 0.000938859"/>
+              <joint name="RR_foot_joint" actuatorfrcrange="-23.5 23.5" limited="false"/>
+              <geom rgba="1 1 1 1" mesh="rb_link4"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="field_border">
+      <geom class="green" size="0.01 3 0.01" pos="-7 0 0.01" type="box"/>
+      <geom class="green" size="0.01 3 0.01" pos="7 0 0.01" type="box"/>
+      <geom class="green" size="7 0.01 0.01" pos="0 -3 0.01" type="box"/>
+      <geom class="green" size="7 0.01 0.01" pos="0 3 0.01" type="box"/>
+    </body>
+    <body name="tire_0_0" pos="-2.125 -2.125 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_0_1" pos="-1.575 -2.125 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_0_2" pos="-1.025 -2.125 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_0_3" pos="-0.475 -2.125 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_1_0" pos="-2.125 -1.575 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_1_1" pos="-1.575 -1.575 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_1_2" pos="-1.025 -1.575 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="tire_1_3" pos="-0.475 -1.575 0.0825">
+      <geom class="tire" pos="0.22 0 0"/>
+      <geom class="tire" pos="0.19053 0.11 0" quat="0.965926 0 0 0.258819"/>
+      <geom class="tire" pos="0.11 0.19053 0" quat="0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0 0.22 0" quat="0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="-0.11 0.19053 0" quat="0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="-0.19053 0.11 0" quat="0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.22 0 0" quat="0 0 0 1"/>
+      <geom class="tire" pos="-0.19053 -0.11 0" quat="-0.258819 0 0 0.965926"/>
+      <geom class="tire" pos="-0.11 -0.19053 0" quat="-0.499998 0 0 0.866027"/>
+      <geom class="tire" pos="0 -0.22 0" quat="-0.707107 0 0 0.707107"/>
+      <geom class="tire" pos="0.11 -0.19053 0" quat="-0.866027 0 0 0.499998"/>
+      <geom class="tire" pos="0.19053 -0.11 0" quat="-0.965926 0 0 0.258819"/>
+    </body>
+    <body name="ditch">
+      <geom class="green" size="0.4 0.5263 0.025" pos="-6 -1.105 0.157" quat="0.984808 -0.17365 0 0" type="box"/>
+      <geom class="yellow" size="0.4 0.4 0.18" pos="-6 -2 0.18" type="box"/>
+      <geom class="red" size="0.35 0.012 0.002" pos="-6 -2.35 0.362" type="box"/>
+      <geom class="red" size="0.35 0.012 0.002" pos="-6 -1.65 0.362" type="box"/>
+      <geom class="red" size="0.012 0.35 0.002" pos="-6.35 -2 0.362" type="box"/>
+      <geom class="red" size="0.012 0.35 0.002" pos="-5.65 -2 0.362" type="box"/>
+      <geom class="green" size="0.4 0.4 0.18" pos="-4.84 -2 0.18" type="box"/>
+      <geom class="green" size="0.16 0.4 0.18" pos="-4.28 -2 0.18" type="box"/>
+      <geom class="green" size="0.16 0.4 0.12" pos="-3.96 -2 0.12" type="box"/>
+      <geom class="green" size="0.16 0.4 0.06" pos="-3.64 -2 0.06" type="box"/>
+    </body>
+    <body name="brick_pit" pos="-5.3 1.3 0">
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.9 -0.9 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.9 -0.7 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.9 -0.5 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.9 -0.3 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.9 -0.1 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.9 0.1 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.9 0.3 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.9 0.5 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.9 0.7 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.9 0.9 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.7 -0.9 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.7 -0.7 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.7 -0.5 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.7 -0.3 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.7 -0.1 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.7 0.1 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.7 0.3 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.7 0.5 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.006" pos="-0.7 0.7 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="-0.7 0.9 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.007" pos="-0.5 -0.9 0.007" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.01" pos="-0.5 -0.7 0.01" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.007" pos="-0.5 -0.5 0.007" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.01" pos="-0.5 -0.3 0.01" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.007" pos="-0.5 -0.1 0.007" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.01" pos="-0.5 0.1 0.01" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.007" pos="-0.5 0.3 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="-0.5 0.5 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="-0.5 0.7 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="-0.5 0.9 0.01" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.3 -0.9 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.3 -0.7 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.3 -0.5 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.3 -0.3 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.008" pos="-0.3 -0.1 0.008" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.005" pos="-0.3 0.1 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="-0.3 0.3 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="-0.3 0.5 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="-0.3 0.7 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="-0.3 0.9 0.005" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.1 -0.9 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.1 -0.7 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.1 -0.5 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.1 -0.3 0.006" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.009" pos="-0.1 -0.1 0.009" type="box"/>
+      <geom class="gray" size="0.1 0.1 0.006" pos="-0.1 0.1 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="-0.1 0.3 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.006" pos="-0.1 0.5 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="-0.1 0.7 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.006" pos="-0.1 0.9 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="0.1 0.1 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="0.1 0.3 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="0.1 0.5 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="0.1 0.7 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="0.1 0.9 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="0.3 0.1 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="0.3 0.3 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="0.3 0.5 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="0.3 0.7 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="0.3 0.9 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="0.5 0.1 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.006" pos="0.5 0.3 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="0.5 0.5 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.006" pos="0.5 0.7 0.006" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.009" pos="0.5 0.9 0.009" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="0.7 0.1 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="0.7 0.3 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="0.7 0.5 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.007" pos="0.7 0.7 0.007" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.01" pos="0.7 0.9 0.01" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="0.9 0.1 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="0.9 0.3 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="0.9 0.5 0.005" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.008" pos="0.9 0.7 0.008" type="box"/>
+      <geom class="blue" size="0.1 0.1 0.005" pos="0.9 0.9 0.005" type="box"/>
+      <geom class="green" size="0.01 1 0.075" pos="-1 0 0.075" type="box"/>
+      <geom class="green" size="1 0.01 0.075" pos="0 1 0.075" type="box"/>
+      <geom class="green" size="0.01 0.5 0.075" pos="1 0.5 0.075" type="box"/>
+      <geom class="green" size="0.5 0.01 0.075" pos="0.5 0 0.075" type="box"/>
+      <geom class="green" size="0.01 0.5 0.075" pos="0 -0.5 0.075" type="box"/>
+      <geom class="green" size="0.5 0.01 0.075" pos="-0.5 -1 0.075" type="box"/>
+      <geom class="green" size="0.7071 0.01 0.075" pos="-0.5 0.5 0.075" quat="0.923881 0 0 -0.38268" type="box"/>
+    </body>
+    <body name="high_wall" pos="1.95 1.9 0">
+      <geom class="green" size="0.04 0.4 0.15" pos="0 0 0.15" type="box"/>
+      <geom class="gray" size="0.04 0.4 0.01" pos="0 0 0.3" type="box"/>
+    </body>
+    <body name="height_frame" pos="2 -1.9 0">
+      <geom class="green" size="0.02 0.02 0.165" pos="-0.42 -0.42 0.165" type="box"/>
+      <geom class="green" size="0.02 0.02 0.165" pos="-0.42 0.42 0.165" type="box"/>
+      <geom class="green" size="0.02 0.02 0.165" pos="0.42 -0.42 0.165" type="box"/>
+      <geom class="green" size="0.02 0.02 0.165" pos="0.42 0.42 0.165" type="box"/>
+      <geom class="green" size="0.44 0.02 0.02" pos="0 -0.42 0.31" type="box"/>
+      <geom class="green" size="0.44 0.02 0.02" pos="0 0.42 0.31" type="box"/>
+      <geom class="green" size="0.02 0.44 0.02" pos="-0.42 0 0.31" type="box"/>
+      <geom class="green" size="0.02 0.44 0.02" pos="0.42 0 0.31" type="box"/>
+    </body>
+    <body name="plum_piles" pos="4.6 1.9 0">
+      <geom class="green" size="0.4 0.4 0.1" pos="-1.35 0 0.1" type="box"/>
+      <geom class="green" size="0.4 0.4 0.1" pos="1.35 0 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="-0.75 0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="-0.35 0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="0.05 0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="0.45 0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="-0.45 -0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="-0.05 -0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="0.35 -0.2 0.1" type="box"/>
+      <geom class="green" size="0.1 0.1 0.1" pos="0.75 -0.2 0.1" type="box"/>
+    </body>
+    <body name="slalom">
+      <geom class="green" size="0.05 0.05" pos="4.4 -2 0.05" type="cylinder"/>
+      <geom class="green" size="0.05 0.05" pos="5.3 -2 0.05" type="cylinder"/>
+      <geom class="green" size="0.05 0.05" pos="6.2 -2 0.05" type="cylinder"/>
+      <geom class="green" size="0.05 0.05" pos="6.2 -1.1 0.05" type="cylinder"/>
+      <geom class="green" size="0.05 0.05" pos="6.2 -0.2 0.05" type="cylinder"/>
+      <geom class="red" size="0.15 0.001" pos="4 -2 0.002" type="cylinder"/>
+      <geom class="red" size="0.15 0.001" pos="6.2 -2.2 0.002" type="cylinder"/>
+      <geom class="red" size="0.15 0.001" pos="6.2 0 0.002" type="cylinder"/>
+    </body>
+    <body name="start_zone_1">
+      <geom class="red" size="0.25 0.01 0.002" pos="0 -0.25 0.002" type="box"/>
+      <geom class="red" size="0.25 0.01 0.002" pos="0 0.25 0.002" type="box"/>
+      <geom class="red" size="0.01 0.25 0.002" pos="-0.25 0 0.002" type="box"/>
+      <geom class="red" size="0.01 0.25 0.002" pos="0.25 0 0.002" type="box"/>
+    </body>
+  </worldbody>
+
+  <contact>
+    <exclude body1="base" body2="FL_hip"/>
+    <exclude body1="base" body2="FL_thigh"/>
+    <exclude body1="base" body2="FR_hip"/>
+    <exclude body1="base" body2="FR_thigh"/>
+    <exclude body1="base" body2="RL_hip"/>
+    <exclude body1="base" body2="RL_thigh"/>
+    <exclude body1="base" body2="RR_hip"/>
+    <exclude body1="base" body2="RR_thigh"/>
+    <exclude body1="FL_hip" body2="FL_thigh"/>
+    <exclude body1="FL_hip" body2="FL_calf"/>
+    <exclude body1="FL_hip" body2="FR_hip"/>
+    <exclude body1="FL_hip" body2="RL_hip"/>
+    <exclude body1="FL_hip" body2="RR_hip"/>
+    <exclude body1="FL_thigh" body2="FL_calf"/>
+    <exclude body1="FL_thigh" body2="FR_thigh"/>
+    <exclude body1="FR_hip" body2="FR_thigh"/>
+    <exclude body1="FR_hip" body2="FR_calf"/>
+    <exclude body1="FR_hip" body2="RL_hip"/>
+    <exclude body1="FR_hip" body2="RR_hip"/>
+    <exclude body1="FR_thigh" body2="FR_calf"/>
+    <exclude body1="RL_hip" body2="RL_thigh"/>
+    <exclude body1="RL_hip" body2="RL_calf"/>
+    <exclude body1="RL_hip" body2="RR_hip"/>
+    <exclude body1="RL_thigh" body2="RL_calf"/>
+    <exclude body1="RL_thigh" body2="RR_thigh"/>
+    <exclude body1="RR_hip" body2="RR_thigh"/>
+    <exclude body1="RR_hip" body2="RR_calf"/>
+    <exclude body1="RR_thigh" body2="RR_calf"/>
+  </contact>
+
+  <actuator>
+    <general name="FR" class="dog_w1" joint="FR_hip_joint"/>
+    <general name="FR_thigh" class="dog_w1" joint="FR_thigh_joint"/>
+    <general name="FR_calf" class="dog_w1" joint="FR_calf_joint"/>
+    <general name="FL" class="dog_w1" joint="FL_hip_joint"/>
+    <general name="FL_thigh" class="dog_w1" joint="FL_thigh_joint"/>
+    <general name="FL_calf" class="dog_w1" joint="FL_calf_joint"/>
+    <general name="RR" class="dog_w1" joint="RR_hip_joint"/>
+    <general name="RR_thigh" class="dog_w1" joint="RR_thigh_joint"/>
+    <general name="RR_calf" class="dog_w1" joint="RR_calf_joint"/>
+    <general name="RL" class="dog_w1" joint="RL_hip_joint"/>
+    <general name="RL_thigh" class="dog_w1" joint="RL_thigh_joint"/>
+    <general name="RL_calf" class="dog_w1" joint="RL_calf_joint"/>
+    <general name="FR_foot" class="dog_w1" joint="FR_foot_joint"/>
+    <general name="FL_foot" class="dog_w1" joint="FL_foot_joint"/>
+    <general name="RR_foot" class="dog_w1" joint="RR_foot_joint"/>
+    <general name="RL_foot" class="dog_w1" joint="RL_foot_joint"/>
+  </actuator>
+
+  <sensor>
+    <jointpos joint="FR_hip_joint" name="FR_hip_pos"/>
+    <jointpos joint="FR_thigh_joint" name="FR_thigh_pos"/>
+    <jointpos joint="FR_calf_joint" name="FR_calf_pos"/>
+    <jointpos joint="FL_hip_joint" name="FL_hip_pos"/>
+    <jointpos joint="FL_thigh_joint" name="FL_thigh_pos"/>
+    <jointpos joint="FL_calf_joint" name="FL_calf_pos"/>
+    <jointpos joint="RR_hip_joint" name="RR_hip_pos"/>
+    <jointpos joint="RR_thigh_joint" name="RR_thigh_pos"/>
+    <jointpos joint="RR_calf_joint" name="RR_calf_pos"/>
+    <jointpos joint="RL_hip_joint" name="RL_hip_pos"/>
+    <jointpos joint="RL_thigh_joint" name="RL_thigh_pos"/>
+    <jointpos joint="RL_calf_joint" name="RL_calf_pos"/>
+    <jointvel joint="FR_hip_joint" name="FR_hip_vel"/>
+    <jointvel joint="FR_thigh_joint" name="FR_thigh_vel"/>
+    <jointvel joint="FR_calf_joint" name="FR_calf_vel"/>
+    <jointvel joint="FL_hip_joint" name="FL_hip_vel"/>
+    <jointvel joint="FL_thigh_joint" name="FL_thigh_vel"/>
+    <jointvel joint="FL_calf_joint" name="FL_calf_vel"/>
+    <jointvel joint="RR_hip_joint" name="RR_hip_vel"/>
+    <jointvel joint="RR_thigh_joint" name="RR_thigh_vel"/>
+    <jointvel joint="RR_calf_joint" name="RR_calf_vel"/>
+    <jointvel joint="RL_hip_joint" name="RL_hip_vel"/>
+    <jointvel joint="RL_thigh_joint" name="RL_thigh_vel"/>
+    <jointvel joint="RL_calf_joint" name="RL_calf_vel"/>
+    <jointactuatorfrc joint="FR_hip_joint" name="FR_hip_torque" noise="0.01"/>
+    <jointactuatorfrc joint="FR_thigh_joint" name="FR_thigh_torque" noise="0.01"/>
+    <jointactuatorfrc joint="FR_calf_joint" name="FR_calf_torque" noise="0.01"/>
+    <jointactuatorfrc joint="FL_hip_joint" name="FL_hip_torque" noise="0.01"/>
+    <jointactuatorfrc joint="FL_thigh_joint" name="FL_thigh_torque" noise="0.01"/>
+    <jointactuatorfrc joint="FL_calf_joint" name="FL_calf_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RR_hip_joint" name="RR_hip_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RR_thigh_joint" name="RR_thigh_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RR_calf_joint" name="RR_calf_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RL_hip_joint" name="RL_hip_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RL_thigh_joint" name="RL_thigh_torque" noise="0.01"/>
+    <jointactuatorfrc joint="RL_calf_joint" name="RL_calf_torque" noise="0.01"/>
+    <framequat objtype="site" objname="imu" name="imu_quat"/>
+    <gyro site="imu" name="imu_gyro"/>
+    <accelerometer site="imu" name="imu_acc"/>
+    <framepos objtype="site" objname="imu" name="frame_pos"/>
+    <framelinvel objtype="site" objname="imu" name="frame_vel"/>
+  </sensor>
+
+  <keyframe>
+    <key name="home"/>
+  </keyframe>
+</mujoco>

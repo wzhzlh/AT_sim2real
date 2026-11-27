@@ -4,6 +4,7 @@ project(rl_sar VERSION 4.0.0 LANGUAGES CXX)
 # Set C++ standard globally
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -375,6 +376,36 @@ if(NOT USE_CMAKE)
     if($ENV{ROS_DISTRO} MATCHES "foxy|humble")
         install(TARGETS observation_buffer DESTINATION lib/${PROJECT_NAME})
     endif()
+endif()
+
+# ros2_control sim2sim backend: the simulator is a separate hardware plugin.
+if(NOT USE_CMAKE)
+    find_package(controller_interface REQUIRED)
+    find_package(pluginlib REQUIRED)
+    add_library(rl_sim_controller SHARED src/rl_sim_ros2_control.cpp)
+    target_link_libraries(rl_sim_controller rl_sdk observation_buffer ${YAML_CPP_LIBRARIES})
+    ament_target_dependencies(rl_sim_controller controller_interface pluginlib rclcpp geometry_msgs std_msgs)
+    pluginlib_export_plugin_description_file(controller_interface rl_sim_controller_plugins.xml)
+    install(TARGETS rl_sim_controller LIBRARY DESTINATION lib)
+    install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+    install(PROGRAMS scripts/sim2sim_keyboard.py DESTINATION lib/${PROJECT_NAME})
+    if(BUILD_TESTING)
+        find_package(ament_cmake_gtest REQUIRED)
+        find_package(ament_cmake_pytest REQUIRED)
+        ament_add_gtest(test_rl_sim_controller test/test_rl_sim_controller.cpp)
+        target_link_libraries(test_rl_sim_controller rl_sim_controller atdog::leg_driver)
+        ament_target_dependencies(test_rl_sim_controller controller_interface rclcpp)
+        ament_add_pytest_test(test_sim2sim_description test/test_sim2sim_description.py)
+    endif()
+endif()
+
+# dog_w1 uses the ATDog USB leg/wheel protocol and the ATDog2 serial IMU.
+if(SYSTEM_TYPE STREQUAL "Linux" AND NOT USE_CMAKE)
+    add_executable(rl_real_dog_w1 src/rl_real_dog_w1.cpp)
+    target_link_libraries(rl_real_dog_w1 atdog::imu_driver atdog::leg_driver
+        rl_sdk observation_buffer ${YAML_CPP_LIBRARIES})
+    ament_target_dependencies(rl_real_dog_w1 rclcpp geometry_msgs robot_msgs)
+    install(TARGETS rl_real_dog_w1 DESTINATION lib/${PROJECT_NAME})
 endif()
 
 # executable for rl real atdog2 (ROS2 dependent)

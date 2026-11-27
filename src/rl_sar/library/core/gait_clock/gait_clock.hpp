@@ -50,6 +50,7 @@ public:
      */
     bool ConfigureFromYaml(const YAML::Node& node, float control_dt);
 
+    bool AdvancesBeforeObservation() const { return command_reset_; }
     bool Enabled() const { return enabled_; }
     const GaitClockCfg& Config() const { return cfg_; }
     float Phase() const { return phase_; }
@@ -63,6 +64,9 @@ public:
 
 private:
     bool enabled_ = false;
+    bool command_reset_ = false;
+    float translation_threshold_ = 0.05f;
+    float yaw_threshold_ = 0.05f;
     GaitClockCfg cfg_;
 
     float phase_ = 0.0f;

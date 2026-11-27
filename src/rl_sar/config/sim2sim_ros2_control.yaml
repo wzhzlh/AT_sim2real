@@ -1,0 +1,6 @@
+rl_sim_controller:
+  ros__parameters:
+    robot_name: $(var robot_name)
+    imu_name: imu
+    cmd_vel_topic: /cmd_vel
+    keyboard_topic: /rl_sim/keyboard

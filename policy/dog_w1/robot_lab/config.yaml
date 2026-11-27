@@ -1,0 +1,103 @@
+# Copyright (c) 2024-2025 Ziqi Fan
+# SPDX-License-Identifier: Apache-2.0
+
+# HIM export: 59 values x 6 frames (oldest to current) -> 16 actions.
+# Phase matches DogW1Phase; wheel positions are masked by wheel_indices.
+dog_w1/robot_lab:
+  model_name: "policy.pt"
+  num_observations: 59
+  expected_num_actions: 16
+  observations: ["phase", "ang_vel", "gravity_vec", "commands", "dof_pos", "dof_vel", "actions"]
+  observations_history: [5, 4, 3, 2, 1, 0]  # 0 is the latest observation
+  observations_history_priority: "time"  # "time" or "term" priority
+  expected_history_layout: "time_major_oldest_to_current"
+  expected_policy_input_dim: 354
+  clip_obs: 100.0
+  clip_actions_lower: []
+  clip_actions_upper: []
+  rl_kp: [25.0, 25.0, 28.0,
+          25.0, 25.0, 28.0,
+          25.0, 25.0, 28.0,
+          25.0, 25.0, 28.0,
+          0.0, 0.0, 0.0, 0.0]
+  rl_kd: [0.5, 0.5, 0.5,
+          0.5, 0.5, 0.5,
+          0.5, 0.5, 0.5,
+          0.5, 0.5, 0.5,
+          0.22, 0.22, 0.22, 0.22]
+  fixed_kp: [80.0, 80.0, 80.0,
+             80.0, 80.0, 80.0,
+             80.0, 80.0, 80.0,
+             80.0, 80.0, 80.0,
+             0.0, 0.0, 0.0, 0.0]
+  fixed_kd: [3.0, 3.0, 3.0,
+             3.0, 3.0, 3.0,
+             3.0, 3.0, 3.0,
+             3.0, 3.0, 3.0,
+             0.2, 0.2, 0.2, 0.2]
+  passive_kp: [0.0, 0.0, 0.0,
+               0.0, 0.0, 0.0,
+               0.0, 0.0, 0.0,
+               0.0, 0.0, 0.0,
+               0.0, 0.0, 0.0, 0.0]
+  passive_kd: [0.2, 0.2, 0.2,
+               0.2, 0.2, 0.2,
+               0.2, 0.2, 0.2,
+               0.2, 0.2, 0.2,
+               0.2, 0.2, 0.2, 0.2]
+  check_kd: [0.2, 0.2, 0.2,
+             0.2, 0.2, 0.2,
+             0.2, 0.2, 0.2,
+             0.2, 0.2, 0.2,
+             0.2, 0.2, 0.2, 0.2]
+  safety_kd: [0.2, 0.2, 0.2,
+              0.2, 0.2, 0.2,
+              0.2, 0.2, 0.2,
+              0.2, 0.2, 0.2,
+              0.2, 0.2, 0.2, 0.2]
+  brake_translation_threshold: 0.05
+  brake_yaw_threshold: 0.05
+  # Wheel parking brake. Softer than the robot_lab position hold because a wheel
+  # has a tiny inertia: on hardware a stiff hold sampled at the control rate
+  # buzzes. brake_* guards: deadband on the angle error, torque slew limit,
+  # capture only once the wheel has stopped, and low-pass on the wheel speed.
+  brake_stiffness: 14.0
+  brake_damping: 1.2
+  brake_effort_limit: 8.0
+  brake_deadband: 0.006
+  brake_slew_rate: 90.0
+  brake_stop_velocity: 3.0
+  brake_dq_alpha: 0.4
+# tau_总 = clamp( K·e , ±8 ) − D·ω̂  +  kd·(0 − ω)
+#               ↑ 上层弹簧          ↑ 上层阻尼    ↑ 下位机速度环
+  num_of_dofs: 16
+  action_scale: [-0.125, 0.25, 0.25,
+                  0.125, 0.25, 0.25,
+                  0.125, 0.25, 0.25,
+                 -0.125, 0.25, 0.25,
+                 -5.0, 5.0, -5.0, 5.0]
+  wheel_indices: [12, 13, 14, 15]
+  lin_vel_scale: 2.0
+  ang_vel_scale: 0.25
+  dof_pos_scale: 1.0
+  dof_vel_scale: 0.05
+  commands_scale: [1.0, 1.0, 1.0]
+  torque_limits: [23.5, 23.5, 23.5,
+                  23.5, 23.5, 23.5,
+                  23.5, 23.5, 23.5,
+                  23.5, 23.5, 23.5,
+                  23.5, 23.5, 23.5, 23.5]
+  default_dof_pos: [ 0.00, -0.80, 0.00,
+                     0.00,  0.80, 0.00,
+                     0.00, -0.80, 0.00,
+                     0.00,  0.80, 0.00,
+                     0.00,  0.00, 0.00, 0.00]
+  joint_mapping: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+  cycle_time: 0.5
+  gait_clock:
+    version: 1
+    mode: command_reset
+    cycle_time: 0.5
+    translation_threshold: 0.05
+    yaw_threshold: 0.05
+    control_dt: 0.02

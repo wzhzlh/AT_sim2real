@@ -1,0 +1,5 @@
+<library path="rl_sim_controller">
+  <class name="rl_sar/RLSimController" type="rl_sar::RLSimController" base_class_type="controller_interface::ControllerInterface">
+    <description>Sim2sim policy and FSM using ros2_control joint and IMU interfaces.</description>
+  </class>
+</library>

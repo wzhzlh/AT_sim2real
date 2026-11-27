@@ -59,6 +59,7 @@ private:
 
     float filtered_wheel_torque[4];
     float filtered_wheel_omega[4];
+    float filtered_wheel_rad[4]{};
 
     mutable std::mutex state_mutex_;
 

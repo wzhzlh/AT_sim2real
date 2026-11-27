@@ -33,7 +33,7 @@ LegDriver::LegDriver(uint16_t vid, uint16_t pid) {
         if (is_pack3) {
             legs_state = state_pack.pack3.leg;
             std::memcpy(&state_pack.pack3, data, size);
-            this->last_time = state_pack.pack3.time;
+            this->last_time = state_pack.pack3.timestamp;
         }
         else if (is_pack0) {
             legs_state = state_pack.pack0.leg;
@@ -42,7 +42,7 @@ LegDriver::LegDriver(uint16_t vid, uint16_t pid) {
             imu         = state_pack.pack0.imu;
             imu_updated = true;
 
-            this->last_time = state_pack.pack0.time;
+            this->last_time = state_pack.pack0.timestamp;
         }
 
         const bool need_reset_filter = first_update;
@@ -60,6 +60,7 @@ LegDriver::LegDriver(uint16_t vid, uint16_t pid) {
                 }
             }
 
+            filtered_wheel_rad[i] = legs_state[i].wheel.rad;
             filtered_wheel_omega[i] = legs_state[i].wheel.omega;
             if (need_reset_filter) {
                 wheel_torque_filters[i].reset(legs_state[i].wheel.torque);
@@ -72,16 +73,16 @@ LegDriver::LegDriver(uint16_t vid, uint16_t pid) {
         motor_has_error = false;
         uint16_t motor_error_code = 0;
 
-        if (is_pack3&&state_pack.pack3.motor_state) {
+        if (is_pack3&&state_pack.pack3.watch_dog) {
             motor_has_error = true;
-            motor_error_code = state_pack.pack3.motor_state;
-            std::cout << "电机异常:" << state_pack.pack3.motor_state << std::endl;
+            motor_error_code = state_pack.pack3.watch_dog;
+            std::cout << "下位机掉线:" << state_pack.pack3.watch_dog << std::endl;
         }
-        else if(is_pack0&&state_pack.pack0.motor_state)
+        else if(is_pack0&&state_pack.pack0.watch_dog)
         {
             motor_has_error = true;
-            motor_error_code = state_pack.pack0.motor_state;
-            std::cout << "电机异常:" << state_pack.pack0.motor_state << std::endl;
+            motor_error_code = state_pack.pack0.watch_dog;
+            std::cout << "下位机掉线:" << state_pack.pack0.watch_dog << std::endl;
         }
 
         auto motor_error_callback = motor_error_callback_;
@@ -159,7 +160,7 @@ bool LegDriver::set_leg_target(const std::array<LegTarget_t, 4>& legs_target, ui
     if (enable_control_) { // 正常模式
         for (int i = 0; i < 4; i++)
             target_pack.leg[i] = legs_target[i];
-        target_pack.time = time;
+        target_pack.timestamp = time;
     } else {               // 安全阻尼模式
         for (int i = 0; i < 4; i++) {
             for (int j = 0; j < 3; j++) {
@@ -170,7 +171,7 @@ bool LegDriver::set_leg_target(const std::array<LegTarget_t, 4>& legs_target, ui
                 target_pack.leg[i].joint[j].kd     = joint_default_kd;
             }
             target_pack.leg[i].wheel.omega  = 0.0f;
-            target_pack.leg[i].wheel.torque = 0.0f;
+            target_pack.leg[i].wheel.kd = 0.0f;
         }
     }
     return cdc_trans->send_struct(target_pack);
@@ -190,6 +191,7 @@ bool LegDriver::get_leg_state(std::array<LegState_t, 4>& legs_state) {
             legs_state[i].joint[j].omega  = filtered_omega[i][j];
             legs_state[i].joint[j].torque = filtered_torque[i][j];
         }
+        legs_state[i].wheel.rad    = filtered_wheel_rad[i];
         legs_state[i].wheel.omega  = filtered_wheel_omega[i];
         legs_state[i].wheel.torque = filtered_wheel_torque[i];
     }

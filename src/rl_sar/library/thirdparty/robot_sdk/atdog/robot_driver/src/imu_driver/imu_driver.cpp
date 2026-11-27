@@ -103,16 +103,18 @@ IMUDriver::~IMUDriver() {
         stop_requested_ = true;
     }
 
+    // Join the reader thread before closing the port. Closing while read()
+    // is in flight corrupts the serial backend's fd set and throws.
+    if (serial_transmit_thread_ && serial_transmit_thread_->joinable()) {
+        serial_transmit_thread_->join();
+    }
+
     if (serial_ && serial_->isOpen()) {
         try {
             serial_->close();
         } catch (const std::exception& e) {
             std::cerr << "[IMUDriver] Failed to close serial port: " << e.what() << std::endl;
         }
-    }
-
-    if (serial_transmit_thread_ && serial_transmit_thread_->joinable()) {
-        serial_transmit_thread_->join();
     }
 }
 

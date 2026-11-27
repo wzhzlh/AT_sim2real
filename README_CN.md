@@ -2,6 +2,10 @@
 
 本工作区保留 ATDog、ATDog2、ATDog3 的 MuJoCo 仿真、ROS2 实机控制、状态机、动作及切换。支持 TorchScript 与 ONNX 推理；保留遥控、AprilTag 接口、日志、绘图和辅助工具。
 
+新增轮足机器人见 [dog_w1 sim2sim 与网络接口](docs/dog_w1_sim2sim.md)、[dog_w1 实机部署](docs/dog_w1_real.md)。
+
+通过新增 `mujoco_ros2_control` 运行 sim2sim 的构建、启动和操作说明见 [ros2_control sim2sim](docs/sim2sim_ros2_control.md)。
+
 详细构建命令、动作范围与验证记录见 [ATDog 清理与构建说明](ATDOG_CLEANUP.md)。
 
 [English](README.md)

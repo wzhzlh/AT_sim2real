@@ -167,7 +167,7 @@ void RL_Real::SetCommand(const RobotCommand<float>* command) {
             legs_target[leg].joint[joint].kd     = 0.0f;
         }
         legs_target[leg].wheel.omega  = 0.0f;
-        legs_target[leg].wheel.torque = 0.0f;
+        legs_target[leg].wheel.kd = 0.0f;
     }
 
     const int dof_count      = this->params.Get<int>("num_of_dofs");
@@ -180,7 +180,7 @@ void RL_Real::SetCommand(const RobotCommand<float>* command) {
 
         if (dof >= 12) {
             legs_target[dof - 12].wheel.omega  = command->motor_command.dq[dof];
-            legs_target[dof - 12].wheel.torque = command->motor_command.tau[dof];
+            legs_target[dof - 12].wheel.kd = command->motor_command.kd[dof];
         } else {
             if (dof < static_cast<int>(command->motor_command.q.size())) {
                 legs_target[leg_index].joint[actuator_index].rad = command->motor_command.q[dof];

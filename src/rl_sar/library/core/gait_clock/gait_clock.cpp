@@ -59,6 +59,7 @@ bool GaitClock::ConfigureFromYaml(const YAML::Node& node, float control_dt)
     if (!node || !node.IsMap())
     {
         enabled_ = false;
+        command_reset_ = false;
         return false;
     }
 
@@ -67,6 +68,23 @@ bool GaitClock::ConfigureFromYaml(const YAML::Node& node, float control_dt)
     {
         throw std::runtime_error(
             "Unsupported gait_clock metadata version; expected version: 1 (see robot_lab/gait.py:TrotClock)");
+    }
+
+    const std::string mode = node["mode"] ? node["mode"].as<std::string>() : "trot";
+    if (mode != "trot" && mode != "command_reset")
+        throw std::runtime_error("Unsupported gait_clock.mode: " + mode);
+    command_reset_ = mode == "command_reset";
+    if (command_reset_) {
+        cfg_.cycle_time = RequiredAsFloat(node, "cycle_time");
+        translation_threshold_ = RequiredAsFloat(node, "translation_threshold");
+        yaw_threshold_ = RequiredAsFloat(node, "yaw_threshold");
+        if (!std::isfinite(cfg_.cycle_time) || cfg_.cycle_time <= 0.0f ||
+            !std::isfinite(translation_threshold_) || translation_threshold_ < 0.0f ||
+            !std::isfinite(yaw_threshold_) || yaw_threshold_ < 0.0f)
+            throw std::runtime_error("Invalid command_reset phase parameters");
+        Reset();
+        enabled_ = true;
+        return true;
     }
 
     cfg_.cycle_time = RequiredAsFloat(node, "cycle_time");
@@ -135,6 +153,14 @@ void GaitClock::Update(const std::vector<float>& command, float dt)
         ? std::sqrt(command[0] * command[0] + command[1] * command[1])
         : 0.0f;
     const float angular = command.size() >= 3 ? std::fabs(command[2]) : 0.0f;
+
+    // DogW1Phase advances before policy observations, and immediately resets
+    // to sin/cos=(0,1) when neither translation nor yaw asks for movement.
+    if (command_reset_) {
+        moving_ = linear >= translation_threshold_ || angular >= yaw_threshold_;
+        phase_ = moving_ ? std::fmod(phase_ + dt / cfg_.cycle_time, 1.0f) : 0.0f;
+        return;
+    }
 
     translating_ = translating_ ? (linear > cfg_.linear_exit) : (linear >= cfg_.linear_enter);
     turning_ = turning_ ? (angular > cfg_.angular_exit) : (angular >= cfg_.angular_enter);

@@ -15,7 +15,4 @@ foreach(dir meshes urdf mjcf)
     endif()
 endforeach()
 
-# Preserve relative includes used by scene_tag.xml in the installed tree.
-install(DIRECTORY ../common/ DESTINATION share/common)
-
 ament_package()

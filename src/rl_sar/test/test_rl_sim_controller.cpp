@@ -122,6 +122,118 @@ class DogW1ControllerTest : public SimControllerTest
     std::string RobotName() const override { return "dog_w1"; }
 };
 
+TEST_F(DogW1ControllerTest, BlendsStandAndPolicyFromMeasuredState)
+{
+    states[0] = 0.2;
+    states[1] = 0.4;
+    ASSERT_EQ(Step(1.0), return_type::OK);
+    const auto passive = efforts;
+    controller.fsm.RequestStateChange("RLFSMStateGetUp");
+    ASSERT_EQ(Step(1.005), return_type::OK);
+    EXPECT_EQ(efforts, passive);
+    for (int i = 2; i <= 220; ++i)
+        ASSERT_EQ(Step(1.0 + i * 0.005), return_type::OK);
+    const auto standing = efforts;
+    EXPECT_NE(standing, passive);
+    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
+    ASSERT_EQ(Step(2.105), return_type::OK);
+    EXPECT_EQ(efforts, standing);
+    ASSERT_EQ(Step(2.120), return_type::OK);
+    ASSERT_EQ(controller.history_obs.size(), 354u);
+    for (int i = 0; i < 5; ++i)
+        EXPECT_TRUE(std::equal(controller.history_obs.begin(), controller.history_obs.begin() + 59,
+                               controller.history_obs.begin() + (i + 1) * 59));
+    ASSERT_EQ(Step(2.125), return_type::OK);
+    for (size_t i = 0; i < efforts.size(); ++i)
+        EXPECT_NEAR(efforts[i], standing[i], 1.0);
+    controller.control.SetKeyboard(Input::Keyboard::P);
+    ASSERT_EQ(Step(2.130), return_type::OK);
+    ASSERT_EQ(Step(2.135), return_type::OK);
+    EXPECT_EQ(efforts, passive);
+}
+
+TEST_F(DogW1ControllerTest, SwitchesBetweenHimAndDirectStudent)
+{
+    ASSERT_EQ(Step(1.0), return_type::OK);
+    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
+    ASSERT_EQ(Step(1.005), return_type::OK);
+    controller.control.SetKeyboard(Input::Keyboard::Num5);
+    ASSERT_EQ(Step(1.010), return_type::OK);
+    EXPECT_EQ(controller.config_name, "robot_lab");
+
+    auto node = controller.get_node();
+    auto pub = node->create_publisher<sensor_msgs::msg::Image>(
+        "/dog_w1/lidar_elevation", rclcpp::SensorDataQoS());
+    pub->on_activate();
+    sensor_msgs::msg::Image image;
+    image.header.frame_id = "base_yaw";
+    image.encoding = "32FC2";
+    image.height = 32;
+    image.width = 20;
+    image.step = 160;
+    image.data.resize(5120);
+    for (int i = 0; i < 50 && controller.lidar_elevation.empty(); ++i) {
+        image.header.stamp = node->now();
+        pub->publish(image);
+        rclcpp::sleep_for(std::chrono::milliseconds(5));
+        rclcpp::spin_some(node->get_node_base_interface());
+        ASSERT_EQ(Step(1.02 + 0.005 * i), return_type::OK);
+    }
+    ASSERT_EQ(controller.lidar_elevation.size(), 1280u);
+    controller.control.SetKeyboard(Input::Keyboard::Num5);
+    ASSERT_EQ(Step(1.30), return_type::OK);
+    ASSERT_TRUE(controller.rl_init_done);
+    EXPECT_EQ(controller.config_name, "stones");
+    std::vector<float> history(354);
+    for (size_t i = 0; i < history.size(); ++i) history[i] = static_cast<float>(i) / 512;
+    const auto unknown = controller.ForwardHistory(history);
+    for (int x = 3; x < 23; ++x)
+        for (int y = 4; y < 11; ++y) {
+            controller.lidar_elevation[x * 20 + y] = -0.375f;
+            controller.lidar_elevation[640 + x * 20 + y] = 1;
+        }
+    const auto patch = controller.ForwardHistory(history);
+    EXPECT_NE(unknown, patch);
+    const auto previous_actions = controller.obs.actions;
+    ASSERT_EQ(controller.history_obs.size(), 354u);
+    EXPECT_FLOAT_EQ(controller.history_obs[295], 0.f);
+    EXPECT_TRUE(std::all_of(controller.history_obs.begin(), controller.history_obs.begin() + 295,
+                            [](float v) { return v == 0.f; }));
+    states[54] = 0.4;
+    ASSERT_EQ(Step(1.305), return_type::OK);
+    EXPECT_NEAR(controller.history_obs[295], 0.295 / 44, 1e-6);
+    EXPECT_TRUE(std::equal(previous_actions.begin(), previous_actions.end(), controller.history_obs.end() - 16));
+    ASSERT_EQ(Step(1.310), return_type::OK);
+    EXPECT_NEAR(controller.history_obs[296], 0.002, 1e-6);
+    EXPECT_EQ(controller.robot_command.motor_command.q, controller.output_dof_pos);
+    controller.control.SetKeyboard(Input::Keyboard::Num9);
+    ASSERT_EQ(Step(1.32), return_type::OK);
+    ASSERT_EQ(controller.history_obs.size(), 354u);
+    EXPECT_TRUE(std::equal(controller.history_obs.begin(), controller.history_obs.begin() + 59, controller.history_obs.end() - 59));
+    EXPECT_EQ(controller.config_name, "bar");
+    EXPECT_EQ(controller.obs.actions.size(), 16u);
+}
+
+TEST_F(DogW1ControllerTest, PublishesActorHistoryForStudent)
+{
+    using Array = std_msgs::msg::Float32MultiArray;
+    auto listener = std::make_shared<rclcpp::Node>("test_student_history");
+    std::vector<float> received;
+    auto sub = listener->create_subscription<Array>("/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1),
+        [&](Array::ConstSharedPtr msg) { received = msg->data; });
+    ASSERT_EQ(Step(1.0), return_type::OK);
+    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
+    ASSERT_EQ(Step(1.005), return_type::OK);
+    for (int i = 1; i <= 100 && received.empty(); ++i)
+    {
+        ASSERT_EQ(Step(1.0 + 0.02 * i), return_type::OK);
+        rclcpp::sleep_for(std::chrono::milliseconds(10));
+        rclcpp::spin_some(listener);
+    }
+    ASSERT_EQ(received.size(), 354u);
+    EXPECT_EQ(received, controller.history_obs);
+}
+
 TEST_F(DogW1ControllerTest, MatchesExportedHIMAndWheelActionContract)
 {
     ASSERT_EQ(efforts.size(), 16u);
@@ -172,87 +284,6 @@ TEST_F(DogW1ControllerTest, WheelPDUsesVelocityWithZeroPositionStiffness)
     }
     ASSERT_EQ(Step(1.001), return_type::OK);
     for (size_t i = 12; i < 16; ++i) EXPECT_NEAR(efforts[i], 2.4, 1e-5);
-}
-
-TEST_F(DogW1ControllerTest, WheelParkingBrakeHoldsAngleUntilCommanded)
-{
-    const float stiffness = controller.params.Get<float>("brake_stiffness");
-    const float limit = controller.params.Get<float>("brake_effort_limit");
-    const float deadband = controller.params.Get<float>("brake_deadband");
-    const auto hold_effort = [&](float hold, float pos) {
-        float error = hold - pos;
-        if (std::abs(error) < deadband) error = 0.0f;
-        return std::clamp(stiffness * error, -limit, limit);
-    };
-
-    int tick = 200; // 1.0 s at the 5 ms control period
-    const auto step = [&](int count) {
-        for (int i = 0; i < count; ++i) {
-            tick += 1;
-            ASSERT_EQ(Step(tick * 0.005), return_type::OK);
-        }
-    };
-
-    // The first stationary tick captures this wheel pose.
-    for (size_t i = 12; i < 16; ++i) {
-        states[3*i] = 0.4;
-        states[3*i+1] = 0.0;
-    }
-    ASSERT_EQ(Step(1.0), return_type::OK);
-    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
-    ASSERT_EQ(Step(1.005), return_type::OK);
-    ASSERT_TRUE(controller.rl_init_done);
-
-    // Zero command: the hold effort ramps up to the position error term.
-    for (size_t i = 12; i < 16; ++i) {
-        states[3*i] = 0.6;
-        states[3*i+1] = 0.0;
-    }
-    step(20);
-    for (size_t i = 12; i < 16; ++i) {
-        const auto& cmd = controller.robot_command.motor_command;
-        EXPECT_FLOAT_EQ(cmd.kp[i], 0.0f);
-        EXPECT_FLOAT_EQ(cmd.dq[i], 0.0f);
-        EXPECT_NEAR(cmd.q[i], 0.6f, 1e-6);
-        EXPECT_NEAR(cmd.tau[i], hold_effort(0.4f, 0.6f), 1e-5);
-    }
-
-    // Inside the deadband the hold releases its effort instead of buzzing on
-    // encoder noise.
-    for (size_t i = 12; i < 16; ++i) states[3*i] = 0.4 + 0.5 * deadband;
-    step(20);
-    for (size_t i = 12; i < 16; ++i)
-        EXPECT_NEAR(controller.robot_command.motor_command.tau[i], 0.0, 1e-6);
-
-    // A velocity command releases the brake and drops the hold effort.
-    controller.control.x = 0.3f;
-    step(1);
-    for (size_t i = 12; i < 16; ++i) EXPECT_FLOAT_EQ(controller.robot_command.motor_command.tau[i], 0.0f);
-
-    // A rolling wheel is never captured, otherwise the position error would flip
-    // the effort to the limit every control step.
-    controller.control.x = 0.0f;
-    for (size_t i = 12; i < 16; ++i) {
-        states[3*i] = 0.9;
-        states[3*i+1] = 5.0;
-    }
-    for (int i = 0; i < 10; ++i) {
-        step(1);
-        for (size_t j = 12; j < 16; ++j)
-            EXPECT_FLOAT_EQ(controller.robot_command.motor_command.tau[j], 0.0f);
-    }
-
-    // Once stopped, the new pose is captured instead of the stale one. Give the
-    // speed filter time to settle so the damping term is gone.
-    for (size_t i = 12; i < 16; ++i) states[3*i+1] = 0.0;
-    step(60);
-    for (size_t i = 12; i < 16; ++i)
-        EXPECT_NEAR(controller.robot_command.motor_command.tau[i], hold_effort(0.9f, 0.9f), 1e-5);
-
-    for (size_t i = 12; i < 16; ++i) states[3*i] = 0.95;
-    step(20);
-    for (size_t i = 12; i < 16; ++i)
-        EXPECT_NEAR(controller.robot_command.motor_command.tau[i], hold_effort(0.9f, 0.95f), 1e-5);
 }
 
 TEST(GaitClockTest, DogW1ResetsOnStopAndAcceptsPureYaw)

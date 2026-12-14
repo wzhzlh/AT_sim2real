@@ -253,6 +253,10 @@ public:
     // history buffer
     ObservationBuffer history_obs_buf;
     std::vector<float> history_obs;
+    std::vector<float> lidar_elevation;
+    float stones_progress = 0, stones_yaw = 0;
+    void UpdateStonesFeedback(std::vector<float>& frame);
+    std::vector<float> ForwardHistory(const std::vector<float>& history) const;
 
     // gait clock (command-driven phase shared by training and deployment)
     GaitClock gait_clock;
@@ -272,15 +276,6 @@ public:
     // protect func
     void TorqueProtect(const std::vector<float> &origin_output_dof_tau);
     void AttitudeProtect(const std::vector<float> &quaternion, float pitch_threshold, float roll_threshold);
-
-    // Wheel parking brake, matching robot_lab DogW1WheelVelocityAction.
-    // Applies zero velocity target + finite-torque position hold when the SE(2)
-    // command is stationary. No-op unless the brake_* params exist in the yaml.
-    void ApplyWheelBrake(const RobotState<float> &state, RobotCommand<float> *command);
-    bool wheel_brake_locked_ = false;
-    std::vector<float> wheel_brake_hold_;
-    std::vector<float> wheel_brake_dq_filt_;  // low-passed wheel speed for the damping term
-    std::vector<float> wheel_brake_tau_;      // last commanded hold effort (slew limiting)
 
     // rl module
     std::unique_ptr<InferenceRuntime::Model> model;

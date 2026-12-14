@@ -1,17 +1,21 @@
 # dog_w1 实机部署
 
+另见 [Student 雷达栅格与双输入推理](dog_w1_student.md)。
+
 入口为 `src/rl_sar/src/rl_real_dog_w1.cpp`，可执行文件为 `rl_real_dog_w1`。
 参考 atdog 的 12 腿关节 + 4 轮协议，以及 atdog2 的串口 IMU 和 `robot_move_cmd` 通信。
 复用 `policy/dog_w1/robot_lab` 下的 HIM 导出模型、354 维历史输入、16 维动作、dog_w1 FSM 和 command-reset 相位。
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --packages-select rl_sar
+colcon build --packages-select rl_sar obstacle_game
 source install/setup.bash
-ros2 run rl_sar rl_real_dog_w1
+ros2 launch obstacle_game real_dog_w1.launch.py
 ```
 
-同终端键盘：`0` 起立，完成后 `1` 策略，`WASDQE` 调整速度，空格归零，`9` 趴下，`P` 被动模式，Ctrl+C 退出。
+**梅花桩按 5 即开始推进，零速度指令也会继续。空格仅清零指令，按 0 退出策略回站立。** 梅花桩直接接管电机步，进入时不使用普通策略的 0.25 秒混合。
+
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。当前缺少 gap 双输入权重，按 4 会提示并保持原状态。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 启动先验证模型，再打开驱动；初始为被动模式，收到有效电机和 IMU 反馈后才执行 FSM。
 
 ## IMU 与硬件腿序

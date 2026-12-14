@@ -1,3 +1,4 @@
+#include <unistd.h>
 // SPDX-License-Identifier: Apache-2.0
 #include "rl_real_dog_w1.hpp"
 #include "dog_w1_hardware.hpp"
@@ -34,6 +35,9 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         std::cerr << "dog_w1 motor error: " << error << std::endl;
         rclcpp::shutdown();
     });
+    elevation_.Subscribe(node_);
+    history_pub_ = node_->create_publisher<std_msgs::msg::Float32MultiArray>(
+        "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
     remote_sub_ = node_->create_subscription<robot_msgs::msg::Cmd>("robot_move_cmd", 1,
         [this](robot_msgs::msg::Cmd::ConstSharedPtr msg) {
             if (msg->mode < 0 || msg->mode > 2 || !std::isfinite(msg->vx) ||
@@ -43,21 +47,21 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
             remote_time_ = std::chrono::steady_clock::now();
         });
     leg_driver_->enable_control(true);
-    // Keyboard polling matches rl_real_atdog2: a dedicated 20 Hz loop that only reads stdin.
-    // FSM, inference and hardware writes stay on the single ROS executor thread.
-    loop_command_ = std::make_shared<LoopFunc>(
-        "loop_command", 0.05, std::bind(&RLRealDogW1::KeyboardInterface, this));
-    loop_command_->start();
+    // 与 Tick 共用单线程执行器，避免按键写入与清空并发。
+    if (isatty(STDIN_FILENO)) {
+        loop_command_ = node_->create_wall_timer(std::chrono::milliseconds(50),
+            [this] { KeyboardInterface(); });
+    }
     timer_ = node_->create_wall_timer(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(params.Get<float>("dt"))),
         [this] { Tick(); });
     RCLCPP_INFO(node_->get_logger(),
-        "dog_w1 real: 0 stand, 1 policy, 9 down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
+        "dog_w1 real: 0 stand, 1 walk, 2 sand, 3 bridge, 4 gap, 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
 }
 
 RLRealDogW1::~RLRealDogW1()
 {
-    if (loop_command_) loop_command_->shutdown();
+    if (loop_command_) loop_command_->cancel();
     if (timer_) timer_->cancel();
     StopHardware();
 }
@@ -146,6 +150,7 @@ void RLRealDogW1::Tick()
                 control.setVel(0,0,0);
             }
         }
+        elevation_.Read(node_->now(), lidar_elevation);
         StateController(&robot_state, &robot_command);
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
         control.current_gamepad = Input::Gamepad::None;
@@ -172,13 +177,11 @@ void RLRealDogW1::Tick()
             RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
                 "dog_w1 policy waiting for IMU feedback");
             policy_tick_ = 0;
-        } else if (policy_active && rl_init_done && policy_tick_++ % params.Get<int>("decimation") == 0) {
+        } else if (policy_active && rl_init_done && (config_name == "stones" || policy_tick_++ % params.Get<int>("decimation") == 0)) {
             RunModel();
         } else if (!rl_init_done) {
             policy_tick_ = 0;
         }
-        if (policy_active && state_ready_)
-            ApplyWheelBrake(robot_state, &robot_command);
         SetCommand(&robot_command);
     } catch (const std::exception& e) {
         RCLCPP_ERROR(node_->get_logger(), "%s", e.what());
@@ -204,6 +207,7 @@ void RLRealDogW1::RunModel()
     ComputeOutput(obs.actions, output_dof_pos, output_dof_vel, output_dof_tau);
     output_dof_pos_queue.push(output_dof_pos);
     output_dof_vel_queue.push(output_dof_vel);
+    if (config_name == "stones") static_cast<RLFSMState&>(*fsm.current_state_).RLControl();
     // FSM consumes position and velocity targets; firmware computes leg PD.
 }
 
@@ -224,9 +228,21 @@ std::vector<float> RLRealDogW1::Forward()
     std::vector<float> actions;
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
+        if (config_name == "stones") UpdateStonesFeedback(clamped_obs);
         this->history_obs_buf.insert(clamped_obs);
         this->history_obs = this->history_obs_buf.get_obs_vec(this->params.Get<std::vector<int>>("observations_history"));
-        actions = this->model->forward({this->history_obs});
+        actions = ForwardHistory(history_obs);
+        if (history_pub_ && history_pub_->get_subscription_count() > 0)
+        {
+            std_msgs::msg::Float32MultiArray history;
+            if (config_name == "stones") {
+                history.layout.dim.resize(1);
+                history.layout.dim[0].label = "stones_motor_feedback_v1";
+                history.layout.dim[0].size = history.layout.dim[0].stride = 354;
+            }
+            history.data = history_obs;
+            history_pub_->publish(history);
+        }
     }
     else
     {

@@ -22,7 +22,7 @@ IMU_INTERFACES = [
 ]
 
 
-def make_description(description_dir, policy_dir, robot, scene, headless):
+def make_description(description_dir, policy_dir, robot, scene, headless, sim_speed_factor="1.0"):
     """Add ros2_control to the existing URDF; keep the original MJCF scene."""
     description_dir, policy_dir = Path(description_dir), Path(policy_dir)
     with (policy_dir / robot / "base.yaml").open() as stream:
@@ -48,6 +48,8 @@ def make_description(description_dir, policy_dir, robot, scene, headless):
     if missing:
         raise ValueError(f"Policy joints missing in URDF: {sorted(missing)}")
     if robot == "dog_w1":
+        # 按 MuJoCo 默认 2 ms 步长刷新力矩，状态机和策略仍按 YAML 调度。
+        rate = 500
         # The display URDF pins the base to world; the simulation uses a free base.
         root_joint = root.find("joint[@name='world_to_base']")
         if root_joint is not None:
@@ -65,7 +67,7 @@ def make_description(description_dir, policy_dir, robot, scene, headless):
     ET.SubElement(hardware, "plugin").text = "mujoco_ros2_control/MujocoSystemInterface"
     for name, value in {
         "mujoco_model": str(model), "headless": str(headless).lower(),
-        "sim_speed_factor": "1.0", "linear_acceleration_mjcf_suffix": "_acc",
+        "sim_speed_factor": sim_speed_factor, "linear_acceleration_mjcf_suffix": "_acc",
     }.items():
         ET.SubElement(hardware, "param", name=name).text = value
     if robot == "dog_w1":
@@ -91,13 +93,16 @@ def launch_setup(context):
     headless = LaunchConfiguration("headless").perform(context).lower() == "true"
     share = Path(get_package_share_directory("rl_sar"))
     description, rate = make_description(
-        get_package_share_directory(robot + "_description"), share / "policy", robot, scene, headless
+        get_package_share_directory(robot + "_description"), share / "policy", robot, scene, headless,
+        LaunchConfiguration("sim_speed_factor").perform(context)
     )
     robot_description = {"robot_description": ParameterValue(description, value_type=str)}
     manager = Node(
         package="mujoco_ros2_control", executable="ros2_control_node", output="screen",
         parameters=[robot_description, {
             "use_sim_time": True, "update_rate": rate,
+            **({"mujoco_plugins.elevation.type": "mujoco_ros2_control_plugins/DogElevation"}
+               if robot == "dog_w1" and LaunchConfiguration("lidar").perform(context) == "true" else {}),
             "rl_sim_controller.type": "rl_sar/RLSimController",
             "joint_state_broadcaster.type": "joint_state_broadcaster/JointStateBroadcaster",
         }],
@@ -115,19 +120,26 @@ def launch_setup(context):
         package="controller_manager", executable="spawner", output="screen",
         arguments=["joint_state_broadcaster", "--controller-manager-timeout", "120"],
     )
-    keyboard_actions = []
+    optional_nodes = []
     if LaunchConfiguration("keyboard").perform(context).lower() == "true" and sys.stdin.isatty():
         keyboard = Node(
             package="rl_sar", executable="sim2sim_keyboard.py", output="screen",
-            parameters=[{"terminal_device": os.ttyname(sys.stdin.fileno())}],
+            parameters=[{"terminal_device": os.ttyname(sys.stdin.fileno()), "robot_name": robot}],
             emulate_tty=True,
         )
         # Wait until activation finishes so startup keystrokes cannot be lost.
-        keyboard_actions.append(RegisterEventHandler(OnProcessExit(
+        optional_nodes.append(RegisterEventHandler(OnProcessExit(
             target_action=controller,
             on_exit=lambda event, context: [keyboard] if event.returncode == 0 else [],
         )))
-    return keyboard_actions + [
+    if LaunchConfiguration("student").perform(context).lower() == "true":
+        if robot != "dog_w1":
+            raise ValueError("Student 仅支持 dog_w1")
+        optional_nodes.append(Node(
+            package="rl_sar", executable="dog_w1_student", output="screen",
+            parameters=[{"use_sim_time": True}],
+        ))
+    return optional_nodes + [
         Node(package="robot_state_publisher", executable="robot_state_publisher", output="screen",
              parameters=[robot_description, {"use_sim_time": True}]),
         manager,
@@ -142,7 +154,10 @@ def launch_setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("robot_name", default_value="atdog3", choices=["atdog", "atdog2", "atdog3", "dog_w1"]),
+        DeclareLaunchArgument("lidar", default_value="true", choices=["true", "false"]),
+        DeclareLaunchArgument("student", default_value="false", choices=["true", "false"]),
         DeclareLaunchArgument("scene_name", default_value="scene"),
+        DeclareLaunchArgument("sim_speed_factor", default_value="1.0", choices=["1.0", "0.5", "0.25"]),
         DeclareLaunchArgument("headless", default_value="false", choices=["true", "false"]),
         DeclareLaunchArgument("keyboard", default_value="true", choices=["true", "false"],
                               description="Read keys from this terminal after controller activation"),

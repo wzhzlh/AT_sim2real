@@ -2,6 +2,8 @@
 #pragma once
 
 #include "rl_sdk.hpp"
+#include "dog_w1_elevation.hpp"
+#include <std_msgs/msg/float32_multi_array.hpp>
 #include "controller_interface/controller_interface.hpp"
 #include "geometry_msgs/msg/twist.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -23,6 +25,8 @@ public:
     controller_interface::return_type update(const rclcpp::Time&, const rclcpp::Duration&) override;
 
 private:
+    DogW1Elevation elevation_;
+    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr history_pub_;
     std::vector<float> Forward() override;
     void GetState(RobotState<float>*) override;
     void SetCommand(const RobotCommand<float>*) override;
@@ -35,6 +39,10 @@ private:
     std::vector<size_t> state_indices_, command_indices_;
     double control_dt_ = 0.0, policy_dt_ = 0.0;
     double next_control_ = -1.0, next_policy_ = -1.0, last_time_ = -1.0;
+    // 保存等效 PD 参数，切换中再次按键时从实际生效的控制律继续。
+    struct JointPD { double kp, kd, bias; };
+    std::vector<JointPD> applied_pd_, start_pd_;
+    double blend_start_ = -1.0;
     std::mutex input_mutex_;
     std::deque<Input::Keyboard> keys_;
     geometry_msgs::msg::Twist velocity_;

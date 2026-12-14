@@ -37,7 +37,8 @@ bool TorchModel::load(const std::string& model_path)
     {
 #ifdef USE_TORCH
         // Load TorchScript model
-        model_ = torch::jit::load(model_path);
+        model_ = torch::jit::load(model_path, torch::kCPU);
+        model_.eval();
         model_path_ = model_path;
         loaded_ = true;
         std::cout << LOGGER::INFO << "Successfully loaded Torch model: " << model_path << std::endl;
@@ -56,7 +57,8 @@ bool TorchModel::load(const std::string& model_path)
     }
 }
 
-std::vector<float> TorchModel::forward(const std::vector<std::vector<float>>& inputs)
+std::vector<float> TorchModel::forward(const std::vector<std::vector<float>>& inputs,
+        const std::vector<std::vector<int64_t>>& shapes)
 {
     if (!loaded_)
     {
@@ -66,18 +68,18 @@ std::vector<float> TorchModel::forward(const std::vector<std::vector<float>>& in
 #ifdef USE_TORCH
     try
     {
-        // Convert input vector to Torch tensor (use first input only)
-        const auto& input = inputs[0];
-        auto input_tensor = torch::tensor(input, torch::kFloat32).reshape({1, static_cast<int64_t>(input.size())});
-
-        // Disable gradient computation before each forward pass
-        torch::autograd::GradMode::set_enabled(false);
-
-        // Ensure single-threaded execution (critical for performance!)
-        torch::set_num_threads(1);
-
-        // Execute forward inference
-        auto output = model_.forward({input_tensor}).toTensor();
+        if (inputs.empty() || (!shapes.empty() && shapes.size() != inputs.size()))
+            throw std::invalid_argument("Torch 输入数量与形状不匹配");
+        torch::NoGradGuard guard;
+        std::vector<torch::jit::IValue> tensors;
+        tensors.reserve(inputs.size());
+        for (size_t i = 0; i < inputs.size(); ++i)
+        {
+            const auto shape = shapes.empty() ? std::vector<int64_t>{1, static_cast<int64_t>(inputs[i].size())}
+                                              : shapes[i];
+            tensors.emplace_back(vector_to_torch(inputs[i], shape));
+        }
+        auto output = model_.forward(tensors).toTensor();
 
         // Convert output tensor to vector
         return torch_to_vector(output);
@@ -175,7 +177,8 @@ bool ONNXModel::load(const std::string& model_path)
     }
 }
 
-std::vector<float> ONNXModel::forward(const std::vector<std::vector<float>>& inputs)
+std::vector<float> ONNXModel::forward(const std::vector<std::vector<float>>& inputs,
+        const std::vector<std::vector<int64_t>>& shapes)
 {
     if (!loaded_)
     {
@@ -185,35 +188,24 @@ std::vector<float> ONNXModel::forward(const std::vector<std::vector<float>>& inp
 #ifdef USE_ONNX
     try
     {
-        // Create memory info
-        Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-
-        // Get input (use first input only)
-        const auto& input = inputs[0];
-        auto input_shape = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
-
-        // Create input tensor
-        auto input_tensor = Ort::Value::CreateTensor<float>(
-            memory_info,
-            const_cast<float*>(input.data()),
-            input.size(),
-            input_shape.data(),
-            input_shape.size()
-        );
-
-        // Prepare input/output names
-        const char* input_names[] = {input_node_names_[0].c_str()};
-        const char* output_names[] = {output_node_names_[0].c_str()};
-
-        // Execute inference
-        auto outputs = session_->Run(
-            Ort::RunOptions{nullptr},
-            input_names,
-            &input_tensor,
-            1,
-            output_names,
-            1
-        );
+        if (inputs.size() != input_shapes_.size() || (!shapes.empty() && shapes != input_shapes_))
+            throw std::invalid_argument("ONNX 输入数量或形状不匹配");
+        std::vector<Ort::Value> tensors;
+        std::vector<const char*> names;
+        tensors.reserve(inputs.size());
+        for (size_t i = 0; i < inputs.size(); ++i)
+        {
+            const auto& shape = input_shapes_[i];
+            const size_t count = std::accumulate(shape.begin(), shape.end(), size_t{1}, std::multiplies<size_t>());
+            if (inputs[i].size() != count)
+                throw std::invalid_argument("ONNX 输入长度不匹配: " + input_node_names_[i]);
+            names.push_back(input_node_names_[i].c_str());
+            tensors.emplace_back(Ort::Value::CreateTensor<float>(
+                memory_info_, const_cast<float*>(inputs[i].data()), count, shape.data(), shape.size()));
+        }
+        const char* output_names[] = {output_node_names_.at(0).c_str()};
+        auto outputs = session_->Run(Ort::RunOptions{nullptr}, names.data(), tensors.data(),
+                                     tensors.size(), output_names, 1);
 
         // Extract output data
         return extract_output_data(outputs);
@@ -231,6 +223,10 @@ std::vector<float> ONNXModel::forward(const std::vector<std::vector<float>>& inp
 #ifdef USE_ONNX
 void ONNXModel::setup_input_output_info()
 {
+    input_node_names_.clear();
+    input_shapes_.clear();
+    output_node_names_.clear();
+    output_shapes_.clear();
     // Get input node information
     size_t num_input_nodes = session_->GetInputCount();
     input_node_names_.reserve(num_input_nodes);

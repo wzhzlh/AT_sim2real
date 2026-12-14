@@ -1,0 +1,151 @@
+{
+  "teacher": "/workspace/isaaclab_extension_template/logs/rsl_rl/atdog_dog_w1_stones_map_teacher/2026-12-13_00-43-23/model_1100.pt",
+  "seed": 43,
+  "num_envs": 384,
+  "steps": 4200,
+  "history_dim": 354,
+  "history_length": 6,
+  "history_order": "oldest_to_latest",
+  "inputs": [
+    "history",
+    "lidar_elevation"
+  ],
+  "actions": 16,
+  "grid": {
+    "cell_size_m": 0.05,
+    "frame": "gravity_aligned_base_yaw_x_forward_y_left_z_up",
+    "local_shape_xy": [
+      32,
+      20
+    ],
+    "local_min_xy_m": [
+      -0.4,
+      -0.5
+    ],
+    "local_z_reference": "base_origin",
+    "cell_sampling": "cell_centers",
+    "student_tensor": {
+      "name": "lidar_elevation",
+      "dtype": "float32",
+      "shape": [
+        "batch",
+        2,
+        32,
+        20
+      ],
+      "channels": [
+        "height_m_relative_to_base",
+        "valid_0_or_1"
+      ],
+      "unknown": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "sensor": "MID-360",
+  "pitch_deg": 35.0,
+  "motor_hz": 200,
+  "grid_hz": 50,
+  "scan_hz": 10,
+  "terrain": "stones",
+  "requires_stones_controller": false,
+  "action_mode": "direct_joint_targets_normalized",
+  "proprio_layout": "stones_motor_feedback_v1",
+  "phase_channels": [
+    "command_progress_m",
+    "integrated_gyro_z_rad"
+  ],
+  "active_history": "latest_frame",
+  "action_scale": [
+    -0.125,
+    0.25,
+    0.25,
+    0.125,
+    0.25,
+    0.25,
+    0.125,
+    0.25,
+    0.25,
+    -0.125,
+    0.25,
+    0.25,
+    -5.0,
+    5.0,
+    -5.0,
+    5.0
+  ],
+  "action_joint_order": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint",
+    "FR_foot_joint",
+    "FL_foot_joint",
+    "RR_foot_joint",
+    "RL_foot_joint"
+  ],
+  "policy_terms_per_frame": [
+    {
+      "name": "command_progress_m",
+      "start": 0,
+      "stop": 1,
+      "dim": 1
+    },
+    {
+      "name": "integrated_gyro_z_rad",
+      "start": 1,
+      "stop": 2,
+      "dim": 1
+    },
+    {
+      "name": "base_ang_vel",
+      "start": 2,
+      "stop": 5,
+      "dim": 3
+    },
+    {
+      "name": "projected_gravity",
+      "start": 5,
+      "stop": 8,
+      "dim": 3
+    },
+    {
+      "name": "velocity_commands",
+      "start": 8,
+      "stop": 11,
+      "dim": 3
+    },
+    {
+      "name": "joint_pos",
+      "start": 11,
+      "stop": 27,
+      "dim": 16
+    },
+    {
+      "name": "joint_vel",
+      "start": 27,
+      "stop": 43,
+      "dim": 16
+    },
+    {
+      "name": "actions",
+      "start": 43,
+      "stop": 59,
+      "dim": 16
+    }
+  ],
+  "checkpoint": "student_4200.pt",
+  "sha256": "ad07259b0fa9e23ea8e7710ffb8debc6d31c87701ea7c75cedcc014c1eed4d79",
+  "onnx_max_abs_error": 0.00018310546875,
+  "output": "actions",
+  "dtype": "float32"
+}

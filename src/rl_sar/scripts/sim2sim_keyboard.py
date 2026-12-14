@@ -20,7 +20,10 @@ def main():
     # explicitly so the keyboard and simulation can share one terminal.
     terminal = open(terminal_device, "r") if terminal_device else sys.stdin
     publisher = node.create_publisher(String, "/rl_sim/keyboard", 10)
-    print("0: stand up, 1: locomotion, 2–8: skills, 9: get down, P: passive")
+    if node.declare_parameter("robot_name", "").value == "dog_w1":
+        print("0 stand, 1 walk, 2 sand, 3 bridge, 4 gap, 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive")
+    else:
+        print("0: stand up, 1: locomotion, 2–8: skills, 9: get down, P: passive")
     print("W/S: forward, A/D: lateral, Q/E: yaw, Space: zero velocity, Ctrl+C: exit")
     print("Use the MuJoCo viewer to pause/reset the simulation.")
     settings = termios.tcgetattr(terminal)

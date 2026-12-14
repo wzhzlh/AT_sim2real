@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "rl_sdk.hpp"
+#include "dog_w1_elevation.hpp"
+#include <std_msgs/msg/float32_multi_array.hpp>
 #include "loop.hpp"
 #include "leg_driver/leg_driver.hpp"
 #include "imu_driver/imu_driver.hpp"
@@ -14,6 +16,8 @@ public:
     explicit RLRealDogW1(const rclcpp::Node::SharedPtr& node);
     ~RLRealDogW1();
 private:
+    DogW1Elevation elevation_;
+    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr history_pub_;
     std::vector<float> Forward() override;
     void GetState(RobotState<float>*) override;
     void SetCommand(const RobotCommand<float>*) override;
@@ -25,7 +29,7 @@ private:
     std::unique_ptr<IMUDriver> imu_driver_;
     rclcpp::Subscription<robot_msgs::msg::Cmd>::SharedPtr remote_sub_;
     rclcpp::TimerBase::SharedPtr timer_;
-    std::shared_ptr<LoopFunc> loop_command_;  // 20 Hz keyboard polling, same as rl_real_atdog2
+    rclcpp::TimerBase::SharedPtr loop_command_;
     robot_msgs::msg::Cmd remote_;
     std::vector<int64_t> hardware_legs_;
     bool motor_ready_ = false;

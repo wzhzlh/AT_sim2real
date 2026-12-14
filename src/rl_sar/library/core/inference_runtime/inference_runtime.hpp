@@ -48,11 +48,12 @@ public:
     virtual bool is_loaded() const = 0;
 
     /**
-     * @brief Forward inference (single input, supports initializer list)
+     * @brief 前向推理，单输入兼容原接口，多输入可指定各张量形状
      * @param inputs Vector of input data vectors (usually single element)
      * @return Inference result vector
      */
-    virtual std::vector<float> forward(const std::vector<std::vector<float>>& inputs) = 0;
+    virtual std::vector<float> forward(const std::vector<std::vector<float>>& inputs,
+        const std::vector<std::vector<int64_t>>& shapes = {}) = 0;
 
     /**
      * @brief Get model type string
@@ -82,7 +83,8 @@ public:
 
     bool load(const std::string& model_path) override;
     bool is_loaded() const override { return loaded_; }
-    std::vector<float> forward(const std::vector<std::vector<float>>& inputs) override;
+    std::vector<float> forward(const std::vector<std::vector<float>>& inputs,
+        const std::vector<std::vector<int64_t>>& shapes = {}) override;
     std::string get_model_type() const override { return "torch"; }
 
 private:
@@ -131,7 +133,8 @@ public:
 
     bool load(const std::string& model_path) override;
     bool is_loaded() const override { return loaded_; }
-    std::vector<float> forward(const std::vector<std::vector<float>>& inputs) override;
+    std::vector<float> forward(const std::vector<std::vector<float>>& inputs,
+        const std::vector<std::vector<int64_t>>& shapes = {}) override;
     std::string get_model_type() const override { return "onnx"; }
 
 private:

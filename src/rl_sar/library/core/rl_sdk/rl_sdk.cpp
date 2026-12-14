@@ -373,6 +373,33 @@ void RL::ValidateJointMapping() const
     }
 }
 
+// 对齐 check_dog_w1_stones_sim.py 的 motor_step，当前帧先读积分值再推进。
+void RL::UpdateStonesFeedback(std::vector<float>& frame)
+{
+    if (episode_length_buf == 1) {
+        stones_progress = stones_yaw = 0;
+        history_obs_buf.reset({0}, std::vector<float>(59, 0));
+        std::fill(frame.begin() + 43, frame.end(), 0.f);
+    }
+    frame[0] = stones_progress;
+    frame[1] = stones_yaw;
+    stones_progress += episode_length_buf <= 44 ? 0.295f / 44 : (obs.commands[0] > 0.1f ? obs.commands[0] : 0.39f) * 0.005f;
+    stones_yaw += obs.ang_vel[2] * 0.005f;
+}
+
+std::vector<float> RL::ForwardHistory(const std::vector<float>& history) const
+{
+    if (robot_name != "dog_w1" || (config_name != "stones" && config_name != "gap"))
+        return model->forward({history});
+
+    if (history.size() != 354 || lidar_elevation.size() != 1280)
+        throw std::runtime_error("dog_w1 双输入策略缺少本体历史或雷达栅格");
+    auto actions = model->forward({history, lidar_elevation}, {{1, 354}, {1, 2, 32, 20}});
+    if (actions.size() != 16 || !std::all_of(actions.begin(), actions.end(), [](float v) { return std::isfinite(v); }))
+        throw std::runtime_error("dog_w1 双输入策略输出异常");
+    return actions;
+}
+
 void RL::ValidateLoadedModel(const std::string& model_path, size_t expected_input_dim, size_t expected_output_dim) const
 {
     if (!this->model)
@@ -383,7 +410,7 @@ void RL::ValidateLoadedModel(const std::string& model_path, size_t expected_inpu
     std::vector<float> dummy_input(expected_input_dim, 0.0f);
     try
     {
-        const auto output = this->model->forward({dummy_input});
+        const auto output = ForwardHistory(dummy_input);
         if (output.size() != expected_output_dim)
         {
             throw std::runtime_error(
@@ -459,13 +486,6 @@ void RL::InitRL(std::string robot_config_path)
     // init joint num first
     this->InitJointNum(this->params.Get<int>("num_of_dofs"));
 
-    // Fresh policy session: the parking brake must capture the current wheel
-    // angles again instead of holding a stale pose from the previous episode.
-    this->wheel_brake_locked_ = false;
-    this->wheel_brake_hold_.clear();
-    this->wheel_brake_dq_filt_.clear();
-    this->wheel_brake_tau_.clear();
-
     // init rl
     this->InitObservations();
     this->InitOutputs();
@@ -520,103 +540,9 @@ void RL::ComputeOutput(const std::vector<float> &actions, std::vector<float> &ou
     output_dof_vel = vel_actions_scaled;
     output_dof_tau = this->params.Get<std::vector<float>>("rl_kp") * (all_actions_scaled + this->params.Get<std::vector<float>>("default_dof_pos") - this->obs.dof_pos) - this->params.Get<std::vector<float>>("rl_kd") * this->obs.dof_vel;
     output_dof_tau = clamp(output_dof_tau, -this->params.Get<std::vector<float>>("torque_limits"), this->params.Get<std::vector<float>>("torque_limits"));
-}
-
-void RL::ApplyWheelBrake(const RobotState<float> &state, RobotCommand<float> *command)
-{
-    // Only robots that opt in through the full brake_* yaml block get this behaviour.
-    static const std::vector<std::string> required = {
-        "brake_translation_threshold", "brake_yaw_threshold",
-        "brake_stiffness", "brake_damping", "brake_effort_limit", "wheel_indices"};
-    for (const auto &key : required)
-        if (!this->params.Has(key))
-            return;
-
-    const float trans_th = this->params.Get<float>("brake_translation_threshold");
-    const float yaw_th = this->params.Get<float>("brake_yaw_threshold");
-    const float stiffness = this->params.Get<float>("brake_stiffness");
-    const float damping = this->params.Get<float>("brake_damping");
-    const float effort_limit = this->params.Get<float>("brake_effort_limit");
-    // Anti-chatter guards. A wheel has a tiny inertia, so an unfiltered position
-    // hold sampled a few milliseconds apart turns encoder noise, packet latency
-    // and torque saturation into an audible limit cycle.
-    const float deadband = this->params.Get<float>("brake_deadband", 0.02f);
-    const float slew_rate = this->params.Get<float>("brake_slew_rate", 30.0f);
-    const float stop_vel = this->params.Get<float>("brake_stop_velocity", 2.0f);
-    const float dq_alpha = this->params.Get<float>("brake_dq_alpha", 0.2f);
-    const float dt = this->params.Get<float>("dt", 0.005f);
-    const auto wheel_indices = this->params.Get<std::vector<int>>("wheel_indices");
-
-    // A size change means a different wheel set or a fresh session: drop the
-    // lock so the next stationary step captures the current wheel angles.
-    if (this->wheel_brake_hold_.size() != wheel_indices.size())
+    for (int i : this->params.Get<std::vector<int>>("wheel_indices"))
     {
-        this->wheel_brake_hold_.assign(wheel_indices.size(), 0.0f);
-        this->wheel_brake_dq_filt_.assign(wheel_indices.size(), 0.0f);
-        this->wheel_brake_tau_.assign(wheel_indices.size(), 0.0f);
-        this->wheel_brake_locked_ = false;
-    }
-
-    // Filter the wheel speeds: the raw feedback is quantized by the encoder and
-    // would otherwise drive the damping term as broadband torque noise. The stop
-    // check below uses the raw value so the filter lag cannot arm the hold early.
-    float max_raw_speed = 0.0f;
-    for (size_t k = 0; k < wheel_indices.size(); ++k)
-    {
-        const int idx = wheel_indices[k];
-        this->wheel_brake_dq_filt_[k] +=
-            dq_alpha * (state.motor_state.dq[idx] - this->wheel_brake_dq_filt_[k]);
-        max_raw_speed = std::max(max_raw_speed, std::abs(state.motor_state.dq[idx]));
-    }
-
-    const bool stationary = std::abs(this->control.x) < trans_th &&
-                            std::abs(this->control.y) < trans_th &&
-                            std::abs(this->control.yaw) < yaw_th;
-    // Never capture a rolling wheel: the position error would flip the effort to
-    // the limit in one control step and hammer the gearbox forwards and backwards.
-    const bool stopped = max_raw_speed < stop_vel;
-    const bool hold = stationary && stopped;
-    const bool capture = hold && !this->wheel_brake_locked_;
-    this->wheel_brake_locked_ = hold;
-
-    for (size_t k = 0; k < wheel_indices.size(); ++k)
-    {
-        const int idx = wheel_indices[k];
-        const float pos = state.motor_state.q[idx];
-        if (capture)
-            this->wheel_brake_hold_[k] = pos;
-        if (!stationary)
-        {
-            // Keep the policy velocity target, but clear any feedforward effort
-            // left over from the previous locked step so braking cannot persist.
-            this->wheel_brake_tau_[k] = 0.0f;
-            command->motor_command.tau[idx] = 0.0f;
-            continue;
-        }
-
-        command->motor_command.dq[idx] = 0.0f;
-        command->motor_command.kp[idx] = 0.0f;
-        command->motor_command.q[idx] = pos;
-        if (!this->wheel_brake_locked_)
-        {
-            // Still rolling: only zero the speed target and let the existing
-            // speed loop decelerate; the position hold engages once it stops.
-            this->wheel_brake_tau_[k] = 0.0f;
-            command->motor_command.tau[idx] = 0.0f;
-            continue;
-        }
-
-        // Match robot_lab: zero velocity target plus a clamped position-hold
-        // effort, but with a deadband and a slew limit so that small sensor noise
-        // cannot be amplified into a buzz.
-        float error = this->wheel_brake_hold_[k] - pos;
-        if (std::abs(error) < deadband) error = 0.0f;
-        const float effort = std::clamp(stiffness * error - damping * this->wheel_brake_dq_filt_[k],
-                                        -effort_limit, effort_limit);
-        const float max_step = slew_rate * dt;
-        this->wheel_brake_tau_[k] +=
-            std::clamp(effort - this->wheel_brake_tau_[k], -max_step, max_step);
-        command->motor_command.tau[idx] = this->wheel_brake_tau_[k];
+        output_dof_tau[i] = 0.0f;
     }
 }
 

@@ -958,4 +958,16 @@
     <axis
       xyz="0 0 1" />
   </joint>
+  <!-- 训练使用 base 中心同轴外参，仅声明雷达坐标系和外观。 -->
+  <link name="mid360">
+    <visual>
+      <geometry><cylinder radius="0.0325" length="0.060"/></geometry>
+      <material name="mid360_shell"><color rgba="0.12 0.18 0.25 0.8"/></material>
+    </visual>
+  </link>
+  <joint name="base_to_mid360" type="fixed">
+    <parent link="base"/>
+    <child link="mid360"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
 </robot>

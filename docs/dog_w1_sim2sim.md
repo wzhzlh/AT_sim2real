@@ -1,22 +1,28 @@
 # dog_w1 ros2_control sim2sim
 
+另见 [Student 雷达栅格与双输入推理](dog_w1_student.md)。
+
 实机入口与硬件映射见 [dog_w1 实机部署](dog_w1_real.md)。
 
 ## 启动
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --packages-select rl_sar dog_w1_description
+colcon build --packages-select rl_sar dog_w1_description mujoco_ros2_control_plugins
 source install/setup.bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene
 ```
 
-直接在同一终端按 `0`，等待约 2 秒起立，再按 `1` 进入策略。`W/S` 调整前后速度，`A/D` 调整横移，`Q/E` 调整转向，空格归零，`P` 被动模式，`9` 趴下。当前接入平地策略，未给其他技能键绑定未经验证的模型。
-无界面可加 `headless:=true`；无人值守运行加 `keyboard:=false`。
+**梅花桩按 5 即开始推进，零速度指令也会继续。空格仅清零指令，按 0 退出策略回站立。** 梅花桩直接接管电机步，进入时不使用普通策略的 0.25 秒混合。
+
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。当前缺少 gap 双输入权重，按 4 会提示并保持原状态。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+梅花桩反馈测试可加 `sim_speed_factor:=0.5`，让仿真以半速运行，为雷达扫描与推理留出时间。默认 `1.0`，也支持 `0.25`。无界面可加 `headless:=true`；无人值守运行加 `keyboard:=false`。
 
 控制链路为 `mujoco_ros2_control/MujocoSystemInterface → controller_manager → rl_sar/RLSimController → effort interfaces`。
 关节顺序为 FR、FL、RR、RL 各 hip/thigh/calf，共 12 个腿关节，随后是 FR、FL、RR、RL 四个 foot 轮关节。
-控制周期 0.005 秒，策略周期 0.02 秒，动作由位置 PD 和轮速 PD 转为力矩。
+dog_w1 的仿真控制器管理器以 500 Hz 刷新腿部位置和轮速的比例微分控制（PD）力矩。状态机仍按 0.005 秒调度，普通 HIM 策略周期为 0.02 秒，梅花桩为 0.005 秒。起立或切入普通策略时，用 0.25 秒平滑混合新旧 PD 对当前关节状态的响应。按 `P` 进入被动模式时取消过渡。
+
+首次进入普通 HIM 时，用当前姿态和关节反馈填满六帧历史。普通 HIM 间直接切换时保留本体历史和上一帧动作，速度指令仍按原逻辑清零。
 
 ## 使用的导出模型
 
@@ -71,13 +77,13 @@ HIM 内部：
 默认 thigh 角为 FR/RR=-0.8，FL/RL=+0.8；其余关节角为零。最终力矩限制为 ±23.5 Nm。
 不将连续轮角传入位置观测，不对轮子做位置锁定。
 
-相位按训练 `DogW1Phase` 实现：平移命令模长 ≥0.05 或 |wz|≥0.05 时，每个策略周期在构造观测前推进 `0.02/0.5`；停止时立即归零，相位观测为 `[0,1]`。不使用 atdog2 的迟滞/双支撑停步规则。
+普通 HIM 相位按训练 `DogW1Phase` 实现：平移命令模长 ≥0.05 或 |wz|≥0.05 时，每个策略周期在构造观测前推进 `0.02/0.5`；停止时立即归零，相位观测为 `[0,1]`。不使用 atdog2 的迟滞/双支撑停步规则。
 
 ## 模型与验证范围
 
 原 dog_w1 MJCF 只有 12 个腿电机，四个轮子是被动关节。本次添加四个轮电机，移除轮子原来额外的 damping=2，并保留轮速 PD；电机与关节力矩限幅调整为 23.5 Nm。初始机身高度设为训练的 0.35 m，关节 state interface 的 initial_value 设为训练默认角；关闭机器人内部自碰撞以匹配训练。启动时将展示 URDF 的固定 world_to_base 改为浮动连接，并启用 `/simulator/floating_base_state` 用于检查机身状态。
 
-训练使用带 1–2 个物理步延迟的腿电机和方向相关的实测摩擦模型。当前 MuJoCo 使用原有 armature、腿关节 damping/frictionloss 近似，尚未逐项复现训练的随机延迟与非对称摩擦；接口、网络和控制周期一致不代表跨引擎动态完全一致，步态表现仍需在可视化中检查。
+训练使用带 1–2 个物理步延迟的腿电机和方向相关的实测摩擦模型。当前 MuJoCo 关节已对齐为 `armature=0`、`damping=0.011`、`frictionloss=0.23`（对应训练 `armature=null` 与 `friction_a≈0.011 / friction_b≈0.23`），轮速环 KD 与腿 KP 均取自训练值；尚未复现训练的随机延迟与非对称摩擦。接口、网络和控制周期一致不代表跨引擎动态完全一致，步态表现仍需在可视化中检查。
 
 验证包括现有机器人回归、354→16 的真实模型推理、估计器与 actor 层尺寸、轮角掩码、腿/轮动作缩放、轮速 PD，以及相位起停/纯转向行为。描述测试同时加载四种机器人的 MJCF，核对关节和 IMU，并确认 dog_w1 的 16 个关节均有电机。
 

@@ -55,6 +55,12 @@ controller_interface::CallbackReturn RLSimController::on_configure(const rclcpp_
             throw std::runtime_error("dt and decimation must be positive");
         // Runtime buffers only; the FSM is built on activation so it is created once.
         Reset();
+        if (robot_name == "dog_w1") {
+            elevation_.Subscribe(get_node());
+            history_pub_ = rclcpp::create_publisher<std_msgs::msg::Float32MultiArray>(
+                *get_node(), "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
+        } else
+            history_pub_.reset();
         velocity_sub_ = get_node()->create_subscription<geometry_msgs::msg::Twist>(
             get_node()->get_parameter("cmd_vel_topic").as_string(), 1,
             [this](geometry_msgs::msg::Twist::ConstSharedPtr msg) {
@@ -94,6 +100,9 @@ void RLSimController::Reset()
     output_dof_vel_queue.clear();
     output_dof_tau_queue.clear();
     next_control_ = next_policy_ = last_time_ = -1.0;
+    blend_start_ = -1.0;
+    applied_pd_.assign(joints_.size(), {});
+    start_pd_ = applied_pd_;
     std::lock_guard<std::mutex> lock(input_mutex_);
     keys_.clear();
     velocity_pending_ = false;
@@ -187,10 +196,22 @@ void RLSimController::SetCommand(const RobotCommand<float>* command)
 {
     const auto limits = params.Get<std::vector<float>>("torque_limits");
     if (limits.size() != joints_.size()) throw std::runtime_error("Invalid torque_limits size");
+    double weight = 1.0;
+    if (blend_start_ >= 0.0) {
+        const double t = std::clamp((last_time_ - blend_start_) / 0.25, 0.0, 1.0);
+        weight = t * t * (3.0 - 2.0 * t);
+        if (t >= 1.0) blend_start_ = -1.0;
+    }
+    const auto& cmd = command->motor_command;
     for (size_t i = 0; i < joints_.size(); ++i) {
-        const double effort = command->motor_command.tau[i] +
-            command->motor_command.kp[i] * (command->motor_command.q[i] - robot_state.motor_state.q[i]) +
-            command->motor_command.kd[i] * (command->motor_command.dq[i] - robot_state.motor_state.dq[i]);
+        // 混合两套 PD 对当前状态的响应，避免冻结旧力矩或让被动模式的零目标参与位置插值。
+        auto& pd = applied_pd_[i];
+        const auto& start = start_pd_[i];
+        const double bias = cmd.tau[i] + double(cmd.kp[i]) * cmd.q[i] + double(cmd.kd[i]) * cmd.dq[i];
+        pd.kp = (1 - weight) * start.kp + weight * cmd.kp[i];
+        pd.kd = (1 - weight) * start.kd + weight * cmd.kd[i];
+        pd.bias = (1 - weight) * start.bias + weight * bias;
+        const double effort = pd.bias - pd.kp * robot_state.motor_state.q[i] - pd.kd * robot_state.motor_state.dq[i];
         if (!std::isfinite(effort)) throw std::runtime_error("Non-finite effort for " + joints_[i]);
         command_interfaces_[command_indices_[i]].set_value(std::clamp(effort, -double(limits[i]), double(limits[i])));
     }
@@ -232,22 +253,55 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                     keys_.pop_front();
                 }
             }
-            StateController(&robot_state, &robot_command);
+            if (robot_name == "dog_w1") elevation_.Read(get_node()->now(), lidar_elevation);
+            const auto* previous = fsm.current_state_.get();
+            const bool switching = robot_name == "dog_w1" && rl_init_done &&
+                control.current_keyboard >= Input::Keyboard::Num1 && control.current_keyboard <= Input::Keyboard::Num9;
+            if (switching) {
+                // 普通 HIM 可延续历史，梅花桩使用独立的电机步历史。
+                const auto previous_policy = config_name;
+                auto history = history_obs_buf;
+                auto actions = obs.actions;
+                StateController(&robot_state, &robot_command);
+                if (rl_init_done && config_name != previous_policy) {
+                    if (previous_policy == "stones" || config_name == "stones") {
+                        history_obs.clear();
+                    } else {
+                        history_obs_buf = std::move(history);
+                        obs.actions = std::move(actions);
+                    }
+                    start_pd_ = applied_pd_;
+                    blend_start_ = config_name == "stones" && rl_init_done ? -1.0 : time;
+                }
+            } else {
+                StateController(&robot_state, &robot_command);
+            }
+            if (robot_name == "dog_w1" && previous != fsm.current_state_.get()) {
+                history_obs.clear();
+                const auto& state = fsm.current_state_->GetStateName();
+                if (state == "RLFSMStateGetUp" || rl_init_done) {
+                    start_pd_ = applied_pd_;
+                    blend_start_ = config_name == "stones" && rl_init_done ? -1.0 : time;
+                } else {
+                    blend_start_ = -1.0;
+                }
+            }
+            if (rl_init_done)
+                RCLCPP_INFO_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 500,
+                    "RL Controller [%s] x:%.2f y:%.2f yaw:%.2f",
+                    config_name.c_str(), control.x, control.y, control.yaw);
             control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
             control.current_gamepad = Input::Gamepad::None;
             next_control_ += control_dt_;
             if (next_control_ <= time) next_control_ = time + control_dt_;
-            if (time + 1e-7 >= next_policy_) {
+            if (robot_name == "dog_w1" && config_name == "stones" && rl_init_done) {
+                RunModel();
+                next_policy_ = next_control_;
+            } else if (time + 1e-7 >= next_policy_) {
                 RunModel();
                 next_policy_ += policy_dt_;
                 if (next_policy_ <= time) next_policy_ = time + policy_dt_;
             }
-        }
-        // Same wheel parking brake as the real dog_w1 deployment.
-        if (this->rl_init_done && this->fsm.current_state_ &&
-            this->fsm.current_state_->GetStateName() == "RLFSMStateRLLocomotion")
-        {
-            this->ApplyWheelBrake(robot_state, &robot_command);
         }
         // Refresh PD against the latest state on every controller-manager update.
         SetCommand(&robot_command);
@@ -281,7 +335,10 @@ void RLSimController::RunModel()
         {
             output_dof_vel_queue.push(this->output_dof_vel);
         }
-        if (!this->output_dof_tau.empty())
+        if (robot_name == "dog_w1" && config_name == "stones") {
+            // 反馈策略在本电机步写入目标，不能额外延迟一帧。
+            static_cast<RLFSMState&>(*fsm.current_state_).RLControl();
+        } else if (!this->output_dof_tau.empty())
         {
             output_dof_tau_queue.push(this->output_dof_tau);
         }
@@ -309,9 +366,26 @@ std::vector<float> RLSimController::Forward()
     std::vector<float> actions;
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
-        this->history_obs_buf.insert(clamped_obs);
+        // 首帧已读到仿真实际姿态，覆盖 InitRL 预填的默认姿态。
+        if (robot_name == "dog_w1" && config_name == "stones")
+            UpdateStonesFeedback(clamped_obs);
+        if (robot_name == "dog_w1" && history_obs.empty() && config_name != "stones")
+            history_obs_buf.reset({0}, clamped_obs);
+        else
+            history_obs_buf.insert(clamped_obs);
         this->history_obs = this->history_obs_buf.get_obs_vec(this->params.Get<std::vector<int>>("observations_history"));
-        actions = this->model->forward({this->history_obs});
+        actions = ForwardHistory(history_obs);
+        if (history_pub_ && history_pub_->get_subscription_count() > 0)
+        {
+            std_msgs::msg::Float32MultiArray history;
+            if (config_name == "stones") {
+                history.layout.dim.resize(1);
+                history.layout.dim[0].label = "stones_motor_feedback_v1";
+                history.layout.dim[0].size = history.layout.dim[0].stride = 354;
+            }
+            history.data = history_obs;
+            history_pub_->publish(history);
+        }
     }
     else
     {

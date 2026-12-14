@@ -3,7 +3,7 @@
   <include file="dog_w1.xml" />
 
   <!-- Official obstacle course: 14000 x 6000 mm, centred at the origin.
-       Robot spawns in start zone 1 at the centre; +X is forward.
+       调试起点为梅花桩左侧平台中心，朝向 +X。
        Obstacles are 1:1 with the rulebook; spacing/boundary >= 600/800 mm
        is respected where the geometry allows. Start zone 2 is the yellow
        platform of the ditch combination. -->
@@ -17,12 +17,14 @@
 
   <default>
     <geom group="2" rgba="0.5 0.5 0.9 0.4" friction="1 0.05 0.01" />
-    <default class="green"><geom rgba="0.25 0.55 0.20 1" /></default>
-    <default class="yellow"><geom rgba="1.0 0.90 0.10 1" /></default>
-    <default class="gray"><geom rgba="0.35 0.35 0.35 1" /></default>
-    <default class="blue"><geom rgba="0.35 0.50 0.75 1" /></default>
+    <!-- 障碍/墙体摩擦固定为 0.8；地面保持 default 的 1.0。
+         priority="1" 让接触参数取障碍一侧（否则与足端 1.0 取逐分量最大值）。 -->
+    <default class="green"><geom rgba="0.25 0.55 0.20 1" friction="0.8 0.05 0.01" priority="1" /></default>
+    <default class="yellow"><geom rgba="1.0 0.90 0.10 1" friction="0.8 0.05 0.01" priority="1" /></default>
+    <default class="gray"><geom rgba="0.35 0.35 0.35 1" friction="0.8 0.05 0.01" priority="1" /></default>
+    <default class="blue"><geom rgba="0.35 0.50 0.75 1" friction="0.8 0.05 0.01" priority="1" /></default>
     <default class="red"><geom rgba="1.0 0.1 0.1 1" contype="0" conaffinity="0" /></default>
-    <default class="tire"><geom type="box" size="0.055 0.065 0.0825" rgba="0.08 0.08 0.08 1" /></default>
+    <default class="tire"><geom type="box" size="0.055 0.065 0.0825" rgba="0.08 0.08 0.08 1" friction="0.8 0.05 0.01" priority="1" /></default>
   </default>
 
   <asset>
@@ -267,8 +269,8 @@
 
     <!-- Top middle-right, long side along Y, before the plum piles. -->
     <body name="high_wall" pos="1.95 1.9 0">
-      <geom class="green" type="box" size="0.04 0.4 0.15" pos="0 0 0.15" />
-      <geom class="gray" type="box" size="0.04 0.4 0.01" pos="0 0 0.30" />
+      <geom class="green" type="box" size="0.04 0.4 0.15" pos="0 0 0.135" />
+      <geom class="gray" type="box" size="0.04 0.4 0.01" pos="0 0 1" />
     </body>
 
     <!-- Bottom middle-right, after the tire field.

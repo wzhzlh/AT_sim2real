@@ -1,0 +1,117 @@
+{
+  "teacher": "logs/rsl_rl/atdog_dog_w1_gap_teacher/stride05/teacher_5.pt",
+  "pitch_deg": 45.0,
+  "control_hz": 50,
+  "steps": 551,
+  "experimental": true,
+  "requires_external_skill_switch": true,
+  "supports_stop_command": false,
+  "initial_distance_m": 0.82,
+  "inputs": [
+    "history",
+    "lidar_elevation"
+  ],
+  "grid": {
+    "cell_size_m": 0.05,
+    "frame": "gravity_aligned_base_yaw_x_forward_y_left_z_up",
+    "local_shape_xy": [
+      32,
+      20
+    ],
+    "local_min_xy_m": [
+      -0.4,
+      -0.5
+    ],
+    "local_z_reference": "base_origin",
+    "cell_sampling": "cell_centers",
+    "student_tensor": {
+      "name": "lidar_elevation",
+      "dtype": "float32",
+      "shape": [
+        "batch",
+        2,
+        32,
+        20
+      ],
+      "channels": [
+        "height_m_relative_to_base",
+        "valid_0_or_1"
+      ],
+      "unknown": [
+        0.0,
+        0.0
+      ]
+    },
+    "gap_width_m": 0.36,
+    "gap_depth_m": 0.4
+  },
+  "reset": "reset()",
+  "terrain": "gap",
+  "checkpoint": "stride05/policy.pt",
+  "sha256": "76cbaeacad4086c62eb91db8fa4e1f01bd72e67631a8c1a4fd4504a2b4f54d84",
+  "requires_stones_controller": false,
+  "action_mode": "direct_joint_targets_normalized",
+  "action_joint_order": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint",
+    "FR_foot_joint",
+    "FL_foot_joint",
+    "RR_foot_joint",
+    "RL_foot_joint"
+  ],
+  "actions": 16,
+  "history_dim": 354,
+  "history_length": 6,
+  "history_order": "oldest_to_latest",
+  "action_scale": [
+    -0.125,
+    0.25,
+    0.25,
+    0.125,
+    0.25,
+    0.25,
+    0.125,
+    0.25,
+    0.25,
+    -0.125,
+    0.25,
+    0.25,
+    -5.0,
+    5.0,
+    -5.0,
+    5.0
+  ],
+  "default_leg_pos": [
+    0.0,
+    -0.8,
+    0.0,
+    0.0,
+    0.8,
+    0.0,
+    0.0,
+    -0.8,
+    0.0,
+    0.0,
+    0.8,
+    0.0
+  ],
+  "output": "actions",
+  "dtype": "float32",
+  "sensor": "MID-360",
+  "scan_hz": 10,
+  "memory_s": 4.0,
+  "stateful": true,
+  "simulation_only": true,
+  "training_leg_kp": 25.0,
+  "training_wheel_kd": 0.8
+}

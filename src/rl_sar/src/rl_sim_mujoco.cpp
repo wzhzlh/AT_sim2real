@@ -246,13 +246,6 @@ void RL_Sim::RobotControl()
 
     this->control.ClearInput();
 
-    // Same wheel parking brake as the real dog_w1 deployment.
-    if (this->rl_init_done && this->fsm.current_state_ &&
-        this->fsm.current_state_->GetStateName() == "RLFSMStateRLLocomotion")
-    {
-        this->ApplyWheelBrake(this->robot_state, &this->robot_command);
-    }
-
     this->SetCommand(&this->robot_command);
 }
 

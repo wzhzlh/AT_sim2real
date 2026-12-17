@@ -958,7 +958,7 @@
     <axis
       xyz="0 0 1" />
   </joint>
-  <!-- 训练使用 base 中心同轴外参，仅声明雷达坐标系和外观。 -->
+  <!-- 倒装雷达，坐标原点为雷达几何中心。 -->
   <link name="mid360">
     <visual>
       <geometry><cylinder radius="0.0325" length="0.060"/></geometry>
@@ -968,6 +968,6 @@
   <joint name="base_to_mid360" type="fixed">
     <parent link="base"/>
     <child link="mid360"/>
-    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <origin xyz="0.15 0 0.20" rpy="3.141592653589793 0 0"/>
   </joint>
 </robot>

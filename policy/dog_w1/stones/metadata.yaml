@@ -1,9 +1,9 @@
 {
-  "teacher": "/workspace/isaaclab_extension_template/logs/rsl_rl/atdog_dog_w1_stones_map_teacher/2026-12-13_00-43-23/model_1100.pt",
-  "seed": 43,
-  "num_envs": 384,
-  "steps": 4200,
-  "history_dim": 354,
+  "teacher": "logs/rsl_rl/atdog_dog_w1_stones_student/unified02/teacher.pt",
+  "seed": 73,
+  "num_envs": 120,
+  "steps": 1500,
+  "history_dim": 708,
   "history_length": 6,
   "history_order": "oldest_to_latest",
   "inputs": [
@@ -13,28 +13,42 @@
   "actions": 16,
   "grid": {
     "cell_size_m": 0.05,
-    "frame": "gravity_aligned_base_yaw_x_forward_y_left_z_up",
+    "frame": "mid360_yaw",
+    "cell_sampling": "cell_centers",
     "local_shape_xy": [
-      32,
-      20
+      48,
+      48
     ],
     "local_min_xy_m": [
-      -0.4,
-      -0.5
+      -1.2,
+      -1.2
     ],
-    "local_z_reference": "base_origin",
-    "cell_sampling": "cell_centers",
+    "local_z_reference": "mid360_origin",
+    "local_axes": "x_forward_y_right_height_up",
+    "mount_xyz_m": [
+      0.15,
+      0.0,
+      0.2
+    ],
+    "mount_rpy_deg": [
+      180.0,
+      0.0,
+      0.0
+    ],
+    "scan_hz": 10,
+    "grid_hz": 50,
+    "memory_s": 4.0,
     "student_tensor": {
       "name": "lidar_elevation",
       "dtype": "float32",
       "shape": [
         "batch",
         2,
-        32,
-        20
+        48,
+        48
       ],
       "channels": [
-        "height_m_relative_to_base",
+        "height_m_relative_to_mid360",
         "valid_0_or_1"
       ],
       "unknown": [
@@ -44,19 +58,18 @@
     }
   },
   "sensor": "MID-360",
-  "pitch_deg": 35.0,
   "motor_hz": 200,
   "grid_hz": 50,
   "scan_hz": 10,
   "terrain": "stones",
   "requires_stones_controller": false,
   "action_mode": "direct_joint_targets_normalized",
-  "proprio_layout": "stones_motor_feedback_v1",
+  "proprio_layout": "stones_unified_v1",
   "phase_channels": [
-    "command_progress_m",
-    "integrated_gyro_z_rad"
+    0,
+    1
   ],
-  "active_history": "latest_frame",
+  "active_history": "flat_50hz_then_motor_200hz",
   "action_scale": [
     -0.125,
     0.25,
@@ -74,6 +87,57 @@
     5.0,
     -5.0,
     5.0
+  ],
+  "requires_foothold_planner": false,
+  "history_actions": "previous_unscaled_student_outputs",
+  "obstacle_fraction": 0.65,
+  "pretrained_stones": "logs/rsl_rl/atdog_dog_w1_stones_student/direct03/student_8000.pt",
+  "legacy_teacher": "/workspace/isaaclab_extension_template/logs/rsl_rl/atdog_dog_w1_stones_map_teacher/2026-12-16_06-52-37/model_700.pt",
+  "flat": "logs/rsl_rl/atdog_dog_w1_flat_him/Flat/exported/policy.pt",
+  "collection_seed": 73,
+  "policy_terms_per_frame": [
+    {
+      "name": "phase",
+      "dim": 2,
+      "start": 0,
+      "stop": 2
+    },
+    {
+      "name": "base_ang_vel",
+      "dim": 3,
+      "start": 2,
+      "stop": 5
+    },
+    {
+      "name": "projected_gravity",
+      "dim": 3,
+      "start": 5,
+      "stop": 8
+    },
+    {
+      "name": "velocity_commands",
+      "dim": 3,
+      "start": 8,
+      "stop": 11
+    },
+    {
+      "name": "joint_pos",
+      "dim": 16,
+      "start": 11,
+      "stop": 27
+    },
+    {
+      "name": "joint_vel",
+      "dim": 16,
+      "start": 27,
+      "stop": 43
+    },
+    {
+      "name": "actions",
+      "dim": 16,
+      "start": 43,
+      "stop": 59
+    }
   ],
   "action_joint_order": [
     "FR_hip_joint",
@@ -93,59 +157,22 @@
     "RR_foot_joint",
     "RL_foot_joint"
   ],
-  "policy_terms_per_frame": [
-    {
-      "name": "command_progress_m",
-      "start": 0,
-      "stop": 1,
-      "dim": 1
-    },
-    {
-      "name": "integrated_gyro_z_rad",
-      "start": 1,
-      "stop": 2,
-      "dim": 1
-    },
-    {
-      "name": "base_ang_vel",
-      "start": 2,
-      "stop": 5,
-      "dim": 3
-    },
-    {
-      "name": "projected_gravity",
-      "start": 5,
-      "stop": 8,
-      "dim": 3
-    },
-    {
-      "name": "velocity_commands",
-      "start": 8,
-      "stop": 11,
-      "dim": 3
-    },
-    {
-      "name": "joint_pos",
-      "start": 11,
-      "stop": 27,
-      "dim": 16
-    },
-    {
-      "name": "joint_vel",
-      "start": 27,
-      "stop": 43,
-      "dim": 16
-    },
-    {
-      "name": "actions",
-      "start": 43,
-      "stop": 59,
-      "dim": 16
-    }
+  "motor_zero_slots": [
+    0,
+    1,
+    23,
+    24,
+    25,
+    26
   ],
-  "checkpoint": "student_4200.pt",
-  "sha256": "ad07259b0fa9e23ea8e7710ffb8debc6d31c87701ea7c75cedcc014c1eed4d79",
-  "onnx_max_abs_error": 0.00018310546875,
+  "trained_parameters": [
+    "gate",
+    "stones.actor.4"
+  ],
+  "requires_external_skill_switch": false,
+  "checkpoint": "student_1500.pt",
+  "sha256": "b7282481716e62beefb375094c92bbdd3258457885f7358486432cb5b24f478a",
+  "onnx_max_abs_error": 3.0994415283203125e-06,
   "output": "actions",
   "dtype": "float32"
 }

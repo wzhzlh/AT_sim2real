@@ -3,9 +3,8 @@
   <include file="dog_w1.xml" />
 
   <!-- Official obstacle course: 14000 x 6000 mm, centred at the origin.
-       调试起点为梅花桩左侧平台中心，朝向 +X。
-       Obstacles are 1:1 with the rulebook; spacing/boundary >= 600/800 mm
-       is respected where the geometry allows. Start zone 2 is the yellow
+       调试起点位于梅花桩起点平台中心前方 0.27 m，朝向 +X。
+       梅花桩与独立六桩训练场景一致。 Start zone 2 is the yellow
        platform of the ditch combination. -->
   <statistic center="0 0 0.5" extent="8" />
 
@@ -286,19 +285,16 @@
       <geom class="green" type="box" size="0.02 0.44 0.02" pos="0.42 0 0.31" />
     </body>
 
-    <!-- Plum piles: 800x800x200 end platforms, 200 mm cubes, 3500 mm overall.
-         Two staggered rows with 200 mm clear gap; first cube gaps are 100/400 mm. -->
-    <body name="plum_piles" pos="4.6 1.9 0">
-      <geom class="green" type="box" size="0.4 0.4 0.1" pos="-1.35 0 0.10" />
-      <geom class="green" type="box" size="0.4 0.4 0.1" pos="1.35 0 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="-0.75 0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="-0.35 0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="0.05 0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="0.45 0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="-0.45 -0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="-0.05 -0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="0.35 -0.20 0.10" />
-      <geom class="green" type="box" size="0.1 0.1 0.1" pos="0.75 -0.20 0.10" />
+    <!-- 与 Isaac Lab stones_layout.py 的起点相对坐标一致。 -->
+    <body name="plum_piles" pos="2.98 1.9 0">
+      <geom type="box" size=".6 .6 .1" pos="0 0 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos=".8 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.1 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.4 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.7 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="2 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="2.3 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".6 .6 .1" pos="3.1 0 .1" rgba=".6 .85 .35 1"/>
     </body>
 
     <!-- Slalom: bottom-right L layout, horizontal leg at the bottom,

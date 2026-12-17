@@ -10,7 +10,7 @@ class DogW1Elevation
 {
     using Image = sensor_msgs::msg::Image;
     using Clock = std::chrono::steady_clock;
-    static constexpr size_t nx = 32, ny = 20, cells = nx * ny;
+    static constexpr size_t nx = 48, ny = 48, cells = nx * ny;
     std::mutex mutex;
     rclcpp::Time last_stamp{0, 0, RCL_ROS_TIME};
     Clock::time_point received;
@@ -30,13 +30,13 @@ public:
             std::lock_guard<std::mutex> lock(mutex);
             ready = false;
             if (image->encoding != "32FC2" || image->is_bigendian != 0 ||
-                image->header.frame_id != "base_yaw" || image->height != nx ||
+                image->header.frame_id != "mid360_yaw" || image->height != nx ||
                 image->width != ny || image->step < ny * 8 ||
                 image->data.size() != nx * image->step || image->header.stamp.sec < 0 ||
                 image->header.stamp.nanosec >= 1000000000u)
             {
                 RCLCPP_WARN_THROTTLE(logger, *clock, 2000,
-                    "栅格格式错误，期望 base_yaw 32行20列 小端 32FC2");
+                    "栅格格式错误，期望 mid360_yaw 48行48列 小端 32FC2");
                 return;
             }
             const rclcpp::Time stamp(image->header.stamp);

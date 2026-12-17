@@ -254,6 +254,7 @@ public:
     ObservationBuffer history_obs_buf;
     std::vector<float> history_obs;
     std::vector<float> lidar_elevation;
+    bool direct_stones = false;
     float stones_progress = 0, stones_yaw = 0;
     void UpdateStonesFeedback(std::vector<float>& frame);
     std::vector<float> ForwardHistory(const std::vector<float>& history) const;

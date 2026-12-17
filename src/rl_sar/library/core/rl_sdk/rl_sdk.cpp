@@ -245,7 +245,7 @@ size_t RL::GetConfiguredPolicyInputDim(size_t observation_dim) const
     {
         return observation_dim;
     }
-    return observation_dim * observations_history.size();
+    return observation_dim * observations_history.size() * (robot_name == "dog_w1" && config_name == "stones" ? 2 : 1);
 }
 
 void RL::ValidateObservationConfig(const std::vector<float>& observation) const
@@ -297,7 +297,7 @@ void RL::ValidateObservationConfig(const std::vector<float>& observation) const
     const size_t policy_input_dim = this->GetConfiguredPolicyInputDim(observation.size());
     if (!observations_history.empty())
     {
-        const size_t expected_history_input_dim = static_cast<size_t>(num_observations) * observations_history.size();
+        const size_t expected_history_input_dim = GetConfiguredPolicyInputDim(static_cast<size_t>(num_observations));
         if (policy_input_dim != expected_history_input_dim)
         {
             throw std::runtime_error(
@@ -373,18 +373,23 @@ void RL::ValidateJointMapping() const
     }
 }
 
-// 对齐 check_dog_w1_stones_sim.py 的 motor_step，当前帧先读积分值再推进。
+// 50 Hz 平地历史在前，200 Hz 电机历史在后。两个窗口分别按时间从旧到新排列。
 void RL::UpdateStonesFeedback(std::vector<float>& frame)
 {
-    if (episode_length_buf == 1) {
-        stones_progress = stones_yaw = 0;
-        history_obs_buf.reset({0}, std::vector<float>(59, 0));
+    if (frame.size() != 59) throw std::runtime_error("梅花桩每帧需要 59 维观测");
+    if (episode_length_buf == 1 || history_obs.size() != 708) {
+        history_obs.assign(708, 0.f);
         std::fill(frame.begin() + 43, frame.end(), 0.f);
+        for (int i = 0; i < 354; i += 59)
+            std::copy(frame.begin(), frame.end(), history_obs.begin() + i);
+    } else if ((episode_length_buf - 1) % 4 == 0) {
+        std::rotate(history_obs.begin(), history_obs.begin() + 59, history_obs.begin() + 354);
+        std::copy(frame.begin(), frame.end(), history_obs.begin() + 295);
     }
-    frame[0] = stones_progress;
-    frame[1] = stones_yaw;
-    stones_progress += episode_length_buf <= 44 ? 0.295f / 44 : (obs.commands[0] > 0.1f ? obs.commands[0] : 0.39f) * 0.005f;
-    stones_yaw += obs.ang_vel[2] * 0.005f;
+    frame[0] = frame[1] = 0.f;
+    std::fill(frame.begin() + 23, frame.begin() + 27, 0.f);
+    std::rotate(history_obs.begin() + 354, history_obs.begin() + 413, history_obs.end());
+    std::copy(frame.begin(), frame.end(), history_obs.begin() + 649);
 }
 
 std::vector<float> RL::ForwardHistory(const std::vector<float>& history) const
@@ -392,9 +397,10 @@ std::vector<float> RL::ForwardHistory(const std::vector<float>& history) const
     if (robot_name != "dog_w1" || (config_name != "stones" && config_name != "gap"))
         return model->forward({history});
 
-    if (history.size() != 354 || lidar_elevation.size() != 1280)
+    const int64_t width = config_name == "stones" ? 708 : 354;
+    if (history.size() != static_cast<size_t>(width) || lidar_elevation.size() != 2 * 48 * 48)
         throw std::runtime_error("dog_w1 双输入策略缺少本体历史或雷达栅格");
-    auto actions = model->forward({history, lidar_elevation}, {{1, 354}, {1, 2, 32, 20}});
+    auto actions = model->forward({history, lidar_elevation}, {{1, width}, {1, 2, 48, 48}});
     if (actions.size() != 16 || !std::all_of(actions.begin(), actions.end(), [](float v) { return std::isfinite(v); }))
         throw std::runtime_error("dog_w1 双输入策略输出异常");
     return actions;
@@ -457,6 +463,7 @@ void RL::ConfigureGaitClock()
 
 void RL::UpdateGaitClock()
 {
+    if (robot_name == "dog_w1" && config_name == "stones" && (episode_length_buf - 1) % 4 != 0) return;
     if (!this->gait_clock.Enabled())
     {
         return;

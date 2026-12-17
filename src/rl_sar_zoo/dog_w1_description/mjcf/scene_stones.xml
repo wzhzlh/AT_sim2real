@@ -1,0 +1,18 @@
+<mujoco model="dog_w1 six stones">
+  <include file="dog_w1.xml"/>
+  <statistic center="4.8 1.9 0.3" extent="4.5"/>
+  <worldbody>
+    <geom name="ground" type="plane" size="50 50 0.3" rgba=".42 .45 .48 1"/>
+    <!-- 与 Isaac Lab stones_layout.py 的起点相对坐标一致。 -->
+    <body name="plum_piles" pos="2.98 1.9 0">
+      <geom type="box" size=".6 .6 .1" pos="0 0 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos=".8 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.1 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.4 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="1.7 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="2 .2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".1 .1 .1" pos="2.3 -.2 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".6 .6 .1" pos="3.1 0 .1" rgba=".6 .85 .35 1"/>
+    </body>
+  </worldbody>
+</mujoco>

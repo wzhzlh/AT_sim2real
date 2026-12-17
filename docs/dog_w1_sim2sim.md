@@ -8,15 +8,37 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --packages-select rl_sar dog_w1_description mujoco_ros2_control_plugins
+colcon build --packages-select rl_sar dog_w1_description mujoco_ros2_control_plugins mujoco_ros2_control
 source install/setup.bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene
 ```
 
-**梅花桩按 5 即开始推进，零速度指令也会继续。空格仅清零指令，按 0 退出策略回站立。** 梅花桩直接接管电机步，进入时不使用普通策略的 0.25 秒混合。
+### 六桩学生复测
 
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。当前缺少 gap 双输入权重，按 4 会提示并保持原状态。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+默认综合场地 `scene` 已采用与 `scene_stones` 相同的六桩布局，默认加载 Isaac Lab 的 `unified02/student_1500.pt` 学生。如需单独测试六桩，可改用以下命令。
+
+```bash
+ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene_stones
+```
+
+按 `0` 起立，站稳后按 `5` 清除旧速度请求，再按 `W` 或给大于 0.05 m/s 的前进指令。控制器把直行前进请求设为 0.39 m/s，后退、横移和转向可使用平地分支，学生直接输出 16 个电机目标。空格暂停并清零轮速目标，按 `0` 回到站立。悬腿时暂停无法保证平衡。
+
+新版取消旧学生的固定起步行、进度积分和按里程退出。须在起始平台对正桩列后启动，训练起点相对平台中心为 x 0.27 至 0.32 m，横向偏移 ±0.03 m。仿真腿部位置增益为 25，轮速增益为 0.8。控制器先识别桩列外侧低地，再根据雷达前后四个区域连续 20 个控制周期的宽平台证据切回站立。该判据用于结束任务，不验证六桩接触，也不提供落脚点。平台形状、遮挡和地面高度会影响判断。
+
+按键 5 和旁路节点统一使用 `policy/dog_w1/stones/`，仿真不再提供版本切换参数。
+
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。沟壑模型为[仿真实验版本](../policy/dog_w1/gap/README.md)。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 梅花桩反馈测试可加 `sim_speed_factor:=0.5`，让仿真以半速运行，为雷达扫描与推理留出时间。默认 `1.0`，也支持 `0.25`。无界面可加 `headless:=true`；无人值守运行加 `keyboard:=false`。
+
+## 雷达栅格显示
+
+启动后，MuJoCo 窗口默认显示内置雷达插件发往 `/dog_w1/lidar_elevation` 的 48×48 栅格，不用先切换策略。每格间距 5 cm，随机身航向旋转。颜色按相对雷达中心高度从蓝色（−0.65 m 及以下）过渡到橙色（−0.15 m 及以上）。色块中心比测得的高程抬高 1.2 cm，减少地表遮挡。未知格不绘制，低于地表的回波也可能被遮挡。
+
+加 `show_grid:=false` 可隐藏色块并保留雷达数据。`headless:=true` 时不生成色块。`lidar:=false` 会关闭内置雷达和显示，外部建图消息仍可供控制器使用。
+
+![MuJoCo 梅花桩起点的雷达栅格](dog_w1_grid.png)
+
+## 控制链路
 
 控制链路为 `mujoco_ros2_control/MujocoSystemInterface → controller_manager → rl_sar/RLSimController → effort interfaces`。
 关节顺序为 FR、FL、RR、RL 各 hip/thigh/calf，共 12 个腿关节，随后是 FR、FL、RR、RL 四个 foot 轮关节。

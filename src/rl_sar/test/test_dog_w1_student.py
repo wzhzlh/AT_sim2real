@@ -1,4 +1,5 @@
 """隔离 ROS 话题，将双输入推理与本地 TorchScript 的结果逐维对照。"""
+import json
 import os
 from pathlib import Path
 import signal
@@ -12,22 +13,26 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension
 
-# student_4200，历史 arange(354)/512，全未知和非对称矩形两种栅格。
-EMPTY = [42.5620842, -7.48281574, 1.02176332, -32.1725998, -5.94245911, -8.50925827,
-         -18.1551361, -10.486145, -9.04609585, 4.98805475, -11.9141331, -11.3531132,
-         -2.4000001, 2.4000001, -2.4000001, 2.4000001]
-PATCH = [35.8267517, -7.47721481, 1.83550429, -34.8175964, -5.18676662, -9.30331039,
-         -15.685008, -10.3998642, -9.28794003, 2.14250612, -11.9297638, -12.0345974,
-         -2.4000001, 2.4000001, -2.4000001, 2.4000001]
-
-
 @pytest.mark.parametrize("suffix", ["onnx", "pt"])
 def test_student(suffix, monkeypatch):
     monkeypatch.setenv("ROS_LOCALHOST_ONLY", "1")
     rclpy.init(args=[])
     node = rclpy.create_node("test_student")
     prefix = f"/test_student_{os.getpid()}_{suffix}/"
-    model = Path(__file__).resolve().parents[3] / "policy/dog_w1/stones" / ("policy." + suffix)
+    folder = Path(os.getenv("STUDENT_MODEL_DIR", Path(__file__).resolve().parents[3] / "policy/dog_w1/stones"))
+    model = folder / ("policy." + suffix)
+    # 参考值随学生权重变化，不能沿用旧版 32×20 模型的输出。
+    if (folder / "expected.json").exists():
+        empty, patch = json.loads((folder / "expected.json").read_text())
+    else:
+        import torch
+        reference = torch.jit.load(str(folder / "policy.pt"), map_location="cpu").eval()
+        h = torch.arange(354).float().reshape(1, -1) / 512
+        g = torch.zeros(1, 2, 48, 48)
+        empty = reference(h, g)[0].tolist()
+        g[0, 0, 3:23, 4:11] = -.375
+        g[0, 1, 3:23, 4:11] = 1
+        patch = reference(h, g)[0].tolist()
     args = [os.environ["STUDENT_EXECUTABLE"], "--ros-args", "-p", f"model_path:={model}"]
     for topic in ("lidar_elevation", "policy_history", "student_joint_actions"):
         args.extend(["-r", f"/dog_w1/{topic}:={prefix}{topic}"])
@@ -42,12 +47,12 @@ def test_student(suffix, monkeypatch):
             assert process.poll() is None and time.monotonic() < deadline
             rclpy.spin_once(node, timeout_sec=.05)
         obs = Float32MultiArray(data=[i / 512 for i in range(354)])
-        obs.layout.dim = [MultiArrayDimension(label="stones_motor_feedback_v1", size=354, stride=354)]
-        msg = Image(height=32, width=20, encoding="32FC2", step=168)
-        msg.header.frame_id = "base_yaw"
-        data = bytearray(msg.step * 32)
-        for x in range(32):
-            for y in range(20):
+        obs.layout.dim = [MultiArrayDimension(label=json.loads((folder / "metadata.yaml").read_text())["proprio_layout"], size=354, stride=354)]
+        msg = Image(height=48, width=48, encoding="32FC2", step=392)
+        msg.header.frame_id = "mid360_yaw"
+        data = bytearray(msg.step * 48)
+        for x in range(48):
+            for y in range(48):
                 struct.pack_into("<ff", data, x * msg.step + y * 8, float("nan"), 0)
 
         def check(expected=None, age=0, send=True):
@@ -65,19 +70,19 @@ def test_student(suffix, monkeypatch):
                 assert list(received[0].data) == pytest.approx(expected, abs=2e-5)
 
         check(send=False)
-        check(EMPTY)
+        check(empty)
         for x in range(3, 23):
             for y in range(4, 11):
                 struct.pack_into("<ff", data, x * msg.step + y * 8, -.375, 1)
-        check(PATCH)
+        check(patch)
         msg.width = 19
         check()
-        msg.width = 20
+        msg.width = 48
         check(age=1)
         struct.pack_into("<ff", data, 0, float("nan"), 1)
         check()
         struct.pack_into("<ff", data, 0, 0, 0)
-        check(PATCH)
+        check(patch)
         time.sleep(.35)
         check(send=False)
     finally:

@@ -10,6 +10,7 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
     robot_name = "dog_w1";
     ang_vel_axis = "body";
     ReadYaml(robot_name, "base.yaml");
+    direct_stones = node_->declare_parameter<bool>("direct_stones", false);
     hardware_legs_ = node_->declare_parameter<std::vector<int64_t>>("hardware_leg_order", {0,1,2,3});
     dog_w1_hardware::ValidateMapping(hardware_legs_);
     wheel_velocity_limit_ = node_->declare_parameter<double>("wheel_velocity_limit", 30.0);
@@ -199,6 +200,8 @@ void RLRealDogW1::RunModel()
     obs.dof_pos = robot_state.motor_state.q;
     obs.dof_vel = robot_state.motor_state.dq;
     obs.commands = {control.x,control.y,control.yaw};
+    if (config_name == "stones" && control.x > .05f && std::abs(control.y) < .1f && std::abs(control.yaw) < .1f)
+        obs.commands[0] = .39f;
     AttitudeProtect(robot_state.imu.quaternion,75.0f,75.0f);
     obs.actions = Forward();
     for (float value : obs.actions)
@@ -228,17 +231,23 @@ std::vector<float> RLRealDogW1::Forward()
     std::vector<float> actions;
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
-        if (config_name == "stones") UpdateStonesFeedback(clamped_obs);
-        this->history_obs_buf.insert(clamped_obs);
-        this->history_obs = this->history_obs_buf.get_obs_vec(this->params.Get<std::vector<int>>("observations_history"));
+        if (robot_name == "dog_w1" && config_name == "stones") {
+            UpdateStonesFeedback(clamped_obs);
+        } else {
+            if (robot_name == "dog_w1" && history_obs.empty())
+                history_obs_buf.reset({0}, clamped_obs);
+            else
+                history_obs_buf.insert(clamped_obs);
+            history_obs = history_obs_buf.get_obs_vec(params.Get<std::vector<int>>("observations_history"));
+        }
         actions = ForwardHistory(history_obs);
         if (history_pub_ && history_pub_->get_subscription_count() > 0)
         {
             std_msgs::msg::Float32MultiArray history;
             if (config_name == "stones") {
                 history.layout.dim.resize(1);
-                history.layout.dim[0].label = "stones_motor_feedback_v1";
-                history.layout.dim[0].size = history.layout.dim[0].stride = 354;
+                history.layout.dim[0].label = "stones_unified_v1";
+                history.layout.dim[0].size = history.layout.dim[0].stride = 708;
             }
             history.data = history_obs;
             history_pub_->publish(history);

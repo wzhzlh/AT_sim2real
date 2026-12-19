@@ -2,6 +2,8 @@
 
 梅花桩统一使用 `policy/dog_w1/stones` 中的 unified02 学生。仿真和旁路节点均使用这一目录。实机的 `direct_stones` 参数仅用于启用梅花桩，默认关闭。该模型尚未经过实机验证。
 
+注意：仿真默认 `stones_residual:=true` 已改用固定六桩残差策略 `policy/dog_w1/stones_residual`（输入 354 维历史、四通道 96×64 高程图、6 桩心和单步落点，见 [sim2sim 文档](dog_w1_sim2sim.md)）；只有设置 `stones_residual:=false` 时才使用本文的 708 维双历史学生。实机使用本文模型需 `direct_stones:=true` 且 `stones_residual:=false`（默认）。
+
 
 ## 实机和 ros2_control 闭环
 

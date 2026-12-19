@@ -4,3 +4,4 @@ rl_sim_controller:
     imu_name: imu
     cmd_vel_topic: /cmd_vel
     keyboard_topic: /rl_sim/keyboard
+    stones_residual: $(var stones_residual)

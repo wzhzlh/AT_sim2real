@@ -23,6 +23,8 @@
     <depend>std_srvs</depend>
     <depend>std_msgs</depend>
     <depend>ament_index_cpp</depend>
+    <depend>nav_msgs</depend>
+    <depend>mujoco_vendor</depend>
     <depend>sensor_msgs</depend>
     <depend>yaml-cpp</depend>
     <depend>robot_msgs</depend>

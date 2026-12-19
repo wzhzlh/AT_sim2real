@@ -3,6 +3,7 @@ from pathlib import Path
 import math
 import os
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 import yaml
@@ -96,6 +97,22 @@ def launch_setup(context):
         get_package_share_directory(robot + "_description"), share / "policy", robot, scene, headless,
         LaunchConfiguration("sim_speed_factor").perform(context)
     )
+    residual = robot == "dog_w1" and LaunchConfiguration("stones_residual").perform(context) == "true"
+    scene_files = None
+    if residual and scene in ("scene_stones", "scene"):
+        # 旧学生从 x=0.27 m 出发，残差策略需要从平台中心滚行。只修改本次运行的副本。
+        scene_files = tempfile.TemporaryDirectory(prefix="dog_w1_stones_")
+        folder = Path(scene_files.name)
+        root = ET.fromstring(description)
+        param = root.find("./ros2_control/hardware/param[@name='mujoco_model']")
+        source = Path(param.text)
+        model = ET.parse(source.parent / "dog_w1.xml")
+        model.find("./worldbody/body[@name='base']").set("pos", "2.98 1.9 0.55")
+        model.find("compiler").set("meshdir", str(source.parent / "assets"))
+        model.write(folder / "dog_w1.xml")
+        (folder / source.name).write_bytes(source.read_bytes())
+        param.text = str(folder / source.name)
+        description = ET.tostring(root, encoding="unicode")
     robot_description = {"robot_description": ParameterValue(description, value_type=str)}
     manager = Node(
         package="mujoco_ros2_control", executable="ros2_control_node", output="screen",
@@ -146,7 +163,8 @@ def launch_setup(context):
              parameters=[robot_description, {"use_sim_time": True}]),
         manager,
         RegisterEventHandler(OnShutdown(on_shutdown=[
-            OpaqueFunction(function=lambda context: controller_parameters.cleanup())
+            OpaqueFunction(function=lambda context: controller_parameters.cleanup()),
+            OpaqueFunction(function=lambda context: scene_files.cleanup() if scene_files else None)
         ])),
         RegisterEventHandler(OnProcessExit(target_action=broadcaster, on_exit=[controller])),
         broadcaster,
@@ -156,6 +174,7 @@ def launch_setup(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("robot_name", default_value="atdog3", choices=["atdog", "atdog2", "atdog3", "dog_w1"]),
+        DeclareLaunchArgument("stones_residual", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("lidar", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("show_grid", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("student", default_value="false", choices=["true", "false"]),

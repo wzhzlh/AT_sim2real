@@ -13,7 +13,25 @@ source install/setup.bash
 ros2 launch obstacle_game real_dog_w1.launch.py
 ```
 
-**梅花桩按 5 即开始推进，零速度指令也会继续。空格仅清零指令，按 0 退出策略回站立。** 梅花桩直接接管电机步，进入时不使用普通策略的 0.25 秒混合。
+**梅花桩按 5 后需给纯前进指令才会推进；残差模式要求直行 `x>0.05`、`|y|<0.1`、`|yaw|<0.1`，其他指令下轮速目标为零。空格仅清零指令，按 0 退出策略回站立。** 梅花桩直接接管电机步，进入时不使用普通策略的 0.25 秒混合。
+
+## 梅花桩残差模式
+
+实机默认使用旧的 708 维双历史学生 `policy/dog_w1/stones`。启用固定六桩残差策略需同时打开两个参数：
+
+```bash
+ros2 run rl_sar rl_real_dog_w1 --ros-args -p direct_stones:=true -p stones_residual:=true
+```
+
+残差模式加载 `policy/dog_w1/stones_residual/policy.pt`，要求外部持续发布以下三路消息，任一缺失或过期时按 `5` 会被拒绝并提示等待，运行中失效会退出策略回到站立：
+
+| 话题 | 类型 | 约定 |
+| --- | --- | --- |
+| `/dog_w1/stones_odom` | `nav_msgs/msg/Odometry` | `header.frame_id=stones_start`，起台中心为原点，x 朝桩列；定位超过 0.1 s 过期或起台位置/航向超出范围时拒绝 |
+| `/dog_w1/stones_elevation` | `sensor_msgs/msg/Image` | `encoding=32FC4`，四通道依次为相对机身高度、有效位、置信度、边缘分；`height=96`、`width=64`、`frame_id=base_yaw_forward_left_up`，行沿 x、列沿 y，分辨率 0.025 m，覆盖 x∈[-0.8, 1.6) m、y∈[-0.8, 0.8) m |
+| `/dog_w1/wheel_loads` | `std_msgs/msg/Float32MultiArray` | 4 个非负有限轮载，顺序为 FL、FR、RL、RR（N），超过 50 ms 过期时拒绝 |
+
+仿真端由 MuJoCo 接触力计算这四路轮载，实机不接受仿真回退；轮心与雅可比由本机 MJCF 计算。旧模型可在 `stones_residual:=false` 时继续使用，此时仍按旧双输入学生和 5 cm 栅格路径运行。
 
 同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。当前缺少 gap 双输入权重，按 4 会提示并保持原状态。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 启动先验证模型，再打开驱动；初始为被动模式，收到有效电机和 IMU 反馈后才执行 FSM。
@@ -54,5 +72,5 @@ ros2 run rl_sar rl_real_dog_w1 --ros-args -p 'hardware_leg_order:=[1,0,3,2]'
 
 ## 验证范围
 
-新增入口编译通过，9 项离线测试通过，包括实际模型推理、HIM 尺寸、相位、仿真接口，以及硬件协议双向腿/轮映射、轮速限幅、非有限命令拒绝。
-未运行实机程序或驱动电机。dog_w1 的 sim2sim 尚有侧翻问题，实机稳定步态和下位机轮速环增益尚未验证。
+新增入口编译通过，13 项离线测试通过，包括实际模型推理、HIM 尺寸、相位、仿真接口，残差四输入与合成定位/高程图/轮载门控，以及硬件协议双向腿/轮映射、轮速限幅、非有限命令拒绝。
+未运行实机程序或驱动电机。残差模式在仿真中已能连续通过六桩，实机稳定步态、外部建图精度及下位机轮速环增益尚未验证。

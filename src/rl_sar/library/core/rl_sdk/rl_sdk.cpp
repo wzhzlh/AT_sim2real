@@ -245,7 +245,7 @@ size_t RL::GetConfiguredPolicyInputDim(size_t observation_dim) const
     {
         return observation_dim;
     }
-    return observation_dim * observations_history.size() * (robot_name == "dog_w1" && config_name == "stones" ? 2 : 1);
+    return observation_dim * observations_history.size() * (robot_name == "dog_w1" && config_name == "stones" && !residual_stones ? 2 : 1);
 }
 
 void RL::ValidateObservationConfig(const std::vector<float>& observation) const
@@ -397,6 +397,16 @@ std::vector<float> RL::ForwardHistory(const std::vector<float>& history) const
     if (robot_name != "dog_w1" || (config_name != "stones" && config_name != "gap"))
         return model->forward({history});
 
+    if (config_name == "stones" && residual_stones) {
+        if (history.size() != 354 || stones_grid.size() != 24576 || stones_centers.size() != 18 ||
+            stones_target.size() != 8)
+            throw std::runtime_error("梅花桩残差策略输入尺寸错误");
+        auto actions = model->forward({history, stones_grid, stones_centers, stones_target},
+                                      {{1,354}, {1,4,96,64}, {1,6,3}, {1,8}});
+        if (actions.size() != 16 || !std::all_of(actions.begin(), actions.end(), [](float v){return std::isfinite(v);}))
+            throw std::runtime_error("梅花桩残差策略输出异常");
+        return actions;
+    }
     const int64_t width = config_name == "stones" ? 708 : 354;
     if (history.size() != static_cast<size_t>(width) || lidar_elevation.size() != 2 * 48 * 48)
         throw std::runtime_error("dog_w1 双输入策略缺少本体历史或雷达栅格");

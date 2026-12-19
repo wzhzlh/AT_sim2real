@@ -32,6 +32,7 @@ Input::Keyboard ParseKey(const std::string& text)
 
 controller_interface::CallbackReturn RLSimController::on_init()
 {
+    auto_declare<bool>("stones_residual", false);
     auto_declare<std::string>("robot_name", "atdog3");
     auto_declare<std::string>("imu_name", "imu");
     auto_declare<std::string>("cmd_vel_topic", "/cmd_vel");
@@ -58,6 +59,8 @@ controller_interface::CallbackReturn RLSimController::on_configure(const rclcpp_
         Reset();
         if (robot_name == "dog_w1") {
             elevation_.Subscribe(get_node());
+            residual_stones = get_node()->get_parameter("stones_residual").as_bool();
+            if (residual_stones) stones_.Subscribe(get_node(), *this, true);
             history_pub_ = rclcpp::create_publisher<std_msgs::msg::Float32MultiArray>(
                 *get_node(), "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
         } else
@@ -255,6 +258,7 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                 }
             }
             if (robot_name == "dog_w1") elevation_.Read(get_node()->now(), lidar_elevation);
+            if (residual_stones) stones_.Read(*this, get_node()->now());
             // 学生在终点停车后没有后续示范。参考进度到达停车段末尾时走原有站立过渡。
             if (robot_name == "dog_w1" && config_name == "stones" && rl_init_done &&
                 !direct_stones && stones_progress >= 3.18f && control.current_keyboard == Input::Keyboard::None)
@@ -327,6 +331,10 @@ void RLSimController::RunModel()
     if (this->rl_init_done && simulation_running)
     {
         const bool stones = robot_name == "dog_w1" && config_name == "stones";
+        if (stones && residual_stones) {
+            stones_.Run(*this);
+            return;
+        }
         const bool stopped = std::abs(control.x) <= .05f && std::abs(control.y) <= .05f && std::abs(control.yaw) <= .05f;
         if (stones && stopped) {
             auto& cmd = robot_command.motor_command;
@@ -367,7 +375,7 @@ void RLSimController::RunModel()
         {
             output_dof_vel_queue.push(this->output_dof_vel);
         }
-        if (robot_name == "dog_w1" && config_name == "stones") {
+        if (robot_name == "dog_w1" && config_name == "stones" && !residual_stones) {
             // 反馈策略在本电机步写入目标，不能额外延迟一帧。
             static_cast<RLFSMState&>(*fsm.current_state_).RLControl();
         } else if (!this->output_dof_tau.empty())
@@ -399,7 +407,7 @@ std::vector<float> RLSimController::Forward()
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
         // 首帧已读到仿真实际姿态，覆盖 InitRL 预填的默认姿态。
-        if (robot_name == "dog_w1" && config_name == "stones") {
+        if (robot_name == "dog_w1" && config_name == "stones" && !residual_stones) {
             UpdateStonesFeedback(clamped_obs);
         } else {
             if (robot_name == "dog_w1" && history_obs.empty())
@@ -412,7 +420,7 @@ std::vector<float> RLSimController::Forward()
         if (history_pub_ && history_pub_->get_subscription_count() > 0)
         {
             std_msgs::msg::Float32MultiArray history;
-            if (config_name == "stones") {
+            if (config_name == "stones" && !residual_stones) {
                 history.layout.dim.resize(1);
                 history.layout.dim[0].label = "stones_unified_v1";
                 history.layout.dim[0].size = history.layout.dim[0].stride = 708;

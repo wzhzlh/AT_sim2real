@@ -375,3 +375,70 @@ TEST(DogW1HardwareTest, MapsLegsAndWheelsInBothDirections)
     command.motor_command.dq[12]=std::numeric_limits<float>::quiet_NaN();
     EXPECT_THROW(dog_w1_hardware::Write(command,mapping,30),std::runtime_error);
 }
+
+TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
+{
+    // 不打开串口。给实机路径注入定位、四轮载荷、四通道图和静止姿态。
+    auto node=controller.get_node();
+    DogW1Stones stones;
+    controller.residual_stones=true;
+    stones.Subscribe(node,controller,false);
+    controller.config_name="stones";
+    controller.InitRL("dog_w1/stones_residual");
+    controller.rl_init_done=true;
+    controller.robot_state.motor_state.q=controller.params.Get<std::vector<float>>("default_dof_pos");
+    controller.robot_state.imu.quaternion={1,0,0,0};
+    auto qos=rclcpp::SensorDataQoS().keep_last(1);
+    using Grid=sensor_msgs::msg::Image;
+    using Loads=std_msgs::msg::Float32MultiArray;
+    using Odom=nav_msgs::msg::Odometry;
+    auto map=rclcpp::create_publisher<Grid>(*node,"/dog_w1/stones_elevation",qos);
+    auto pose=rclcpp::create_publisher<Odom>(*node,"/dog_w1/stones_odom",qos);
+    auto force=rclcpp::create_publisher<Loads>(*node,"/dog_w1/wheel_loads",qos);
+    Grid g;
+    g.header.frame_id="base_yaw_forward_left_up";
+    g.height=96; g.width=64; g.step=1024; g.encoding="32FC4"; g.data.resize(96*1024);
+    float pixel[]={-.246f,1.f,1.f,1.f};
+    for (size_t k=0;k<g.data.size();k+=16) std::memcpy(g.data.data()+k,pixel,16);
+    Loads f;
+    f.data={42,42,42,42};
+    Odom odom;
+    odom.header.frame_id="stones_start";
+    odom.pose.pose.position.x=.25;
+    odom.pose.pose.position.z=.446;
+    odom.pose.pose.orientation.w=1;
+    stones.Read(controller,node->now());
+    EXPECT_FALSE(controller.stones_ready);
+    auto refresh=[&]() {
+        g.header.stamp=odom.header.stamp=node->now();
+        pose->publish(odom); map->publish(g); force->publish(f);
+        rclcpp::sleep_for(std::chrono::milliseconds(3));
+        rclcpp::spin_some(node->get_node_base_interface());
+        stones.Read(controller,node->now());
+    };
+    for (int i=0;i<40 && !controller.stones_ready;i++) refresh();
+    ASSERT_TRUE(controller.stones_ready);
+    controller.control.x=.3;
+    stones.Run(controller);
+    ASSERT_EQ(controller.history_obs.size(),354u);
+    ASSERT_EQ(controller.obs.actions.size(),16u);
+    auto first=controller.history_obs;
+    for (int i=0;i<3;++i) stones.Run(controller);
+    EXPECT_EQ(controller.history_obs,first);
+    for (int i=0;i<190;++i) stones.Run(controller);
+    EXPECT_FLOAT_EQ(controller.stones_target[0],1.f);
+    EXPECT_FLOAT_EQ(controller.stones_target[7],1.f);
+    EXPECT_NEAR(controller.stones_target[4],.49f,1e-5);
+    EXPECT_NEAR(controller.stones_progress,.44f,1e-4);
+    for (auto w:controller.robot_command.motor_command.dq) EXPECT_LE(std::abs(w),12.f);
+    controller.control.x=0;
+    stones.Run(controller);
+    for (auto w:controller.robot_command.motor_command.dq) EXPECT_EQ(w,0.f);
+    f.data[0]=NAN;
+    refresh();
+    EXPECT_FALSE(controller.stones_ready);
+    g.width=48;
+    f.data[0]=42;
+    refresh();
+    EXPECT_FALSE(controller.stones_ready);
+}

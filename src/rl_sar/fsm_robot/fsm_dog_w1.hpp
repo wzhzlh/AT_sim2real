@@ -22,6 +22,13 @@ inline const char* PolicyForKey(const RL& rl, Input::Keyboard key)
         std::cout << LOGGER::WARNING << "stones 未启用" << std::endl;
         return nullptr;
     }
+    if (direct && rl.residual_stones) {
+        if (!rl.stones_ready) {
+            std::cout << LOGGER::WARNING << "梅花桩等待有效高程图、起台定位和轮载" << std::endl;
+            return nullptr;
+        }
+        return policy;
+    }
     const auto directory = policy;
     const auto folder = std::filesystem::path(POLICY_DIR) / "dog_w1" / directory;
     try {
@@ -219,7 +226,7 @@ public:
         rl.output_dof_tau_queue.clear();
         try {
             const bool direct = rl.config_name == "stones" && rl.direct_stones;
-            rl.InitRL(rl.robot_name + "/" + rl.config_name);
+            rl.InitRL(rl.robot_name + "/" + (direct && rl.residual_stones ? "stones_residual" : rl.config_name));
             if (direct) rl.control.setVel(0.f, 0.f, 0.f);
             loaded_ = true;
             rl.rl_init_done = true;
@@ -238,8 +245,9 @@ public:
             return;
         }
         if (!loaded_) return;
-        if ((rl.config_name == "stones" || rl.config_name == "gap") && rl.lidar_elevation.empty()) {
-            std::cout << LOGGER::WARNING << "雷达栅格失效，退出策略回到站立" << std::endl;
+        if ((rl.config_name == "stones" && (rl.residual_stones ? !rl.stones_ready : rl.lidar_elevation.empty())) ||
+            (rl.config_name == "gap" && rl.lidar_elevation.empty())) {
+            std::cout << LOGGER::WARNING << "雷达或过桩反馈失效，退出策略回到站立" << std::endl;
             rl.rl_init_done = false;
             rl.control.setVel(0, 0, 0);
             rl.fsm.RequestStateChange("RLFSMStateGetUp");
@@ -247,7 +255,7 @@ public:
         }
         // 只识别任务结束。桩列外侧先出现低地，再在前后两侧同时观测到宽平台。
         // 不按指令积分推算路程，不产生任何单腿动作。
-        if (rl.direct_stones && rl.config_name == "stones" && rl.lidar_elevation.size() == 4608) {
+        if (rl.direct_stones && !rl.residual_stones && rl.config_name == "stones" && rl.lidar_elevation.size() == 4608) {
             int low = 0;
             int high[4] = {};
             for (int side = 0; side < 2; ++side) {

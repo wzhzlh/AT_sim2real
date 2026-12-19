@@ -37,8 +37,7 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         rclcpp::shutdown();
     });
     elevation_.Subscribe(node_);
-    residual_stones = direct_stones && node_->declare_parameter<bool>("stones_residual", false);
-    if (residual_stones) stones_.Subscribe(node_, *this, false);
+    if (direct_stones) stones_.Subscribe(node_, *this, false);
     history_pub_ = node_->create_publisher<std_msgs::msg::Float32MultiArray>(
         "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
     remote_sub_ = node_->create_subscription<robot_msgs::msg::Cmd>("robot_move_cmd", 1,
@@ -59,7 +58,7 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(params.Get<float>("dt"))),
         [this] { Tick(); });
     RCLCPP_INFO(node_->get_logger(),
-        "dog_w1 real: 0 stand, 1 walk, 2 sand, 3 bridge, 4 gap, 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
+        "dog_w1 real: 0 stand, 1 walk, 2 sand, 3 bridge, 4 off, 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
 }
 
 RLRealDogW1::~RLRealDogW1()
@@ -154,7 +153,7 @@ void RLRealDogW1::Tick()
             }
         }
         elevation_.Read(node_->now(), lidar_elevation);
-        if (residual_stones) stones_.Read(*this, node_->now());
+        if (direct_stones) stones_.Read(*this, node_->now());
         StateController(&robot_state, &robot_command);
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
         control.current_gamepad = Input::Gamepad::None;
@@ -197,7 +196,7 @@ void RLRealDogW1::Tick()
 
 void RLRealDogW1::RunModel()
 {
-    if (residual_stones && config_name == "stones") {
+    if (config_name == "stones") {
         AttitudeProtect(robot_state.imu.quaternion, 75.f, 75.f);
         stones_.Run(*this);
         return;
@@ -208,8 +207,6 @@ void RLRealDogW1::RunModel()
     obs.dof_pos = robot_state.motor_state.q;
     obs.dof_vel = robot_state.motor_state.dq;
     obs.commands = {control.x,control.y,control.yaw};
-    if (config_name == "stones" && control.x > .05f && std::abs(control.y) < .1f && std::abs(control.yaw) < .1f)
-        obs.commands[0] = .39f;
     AttitudeProtect(robot_state.imu.quaternion,75.0f,75.0f);
     obs.actions = Forward();
     for (float value : obs.actions)
@@ -218,7 +215,6 @@ void RLRealDogW1::RunModel()
     ComputeOutput(obs.actions, output_dof_pos, output_dof_vel, output_dof_tau);
     output_dof_pos_queue.push(output_dof_pos);
     output_dof_vel_queue.push(output_dof_vel);
-    if (config_name == "stones") static_cast<RLFSMState&>(*fsm.current_state_).RLControl();
     // FSM consumes position and velocity targets; firmware computes leg PD.
 }
 
@@ -239,24 +235,15 @@ std::vector<float> RLRealDogW1::Forward()
     std::vector<float> actions;
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
-        if (robot_name == "dog_w1" && config_name == "stones" && !residual_stones) {
-            UpdateStonesFeedback(clamped_obs);
-        } else {
-            if (robot_name == "dog_w1" && history_obs.empty())
-                history_obs_buf.reset({0}, clamped_obs);
-            else
-                history_obs_buf.insert(clamped_obs);
-            history_obs = history_obs_buf.get_obs_vec(params.Get<std::vector<int>>("observations_history"));
-        }
+        if (robot_name == "dog_w1" && history_obs.empty())
+            history_obs_buf.reset({0}, clamped_obs);
+        else
+            history_obs_buf.insert(clamped_obs);
+        history_obs = history_obs_buf.get_obs_vec(params.Get<std::vector<int>>("observations_history"));
         actions = ForwardHistory(history_obs);
         if (history_pub_ && history_pub_->get_subscription_count() > 0)
         {
             std_msgs::msg::Float32MultiArray history;
-            if (config_name == "stones" && !residual_stones) {
-                history.layout.dim.resize(1);
-                history.layout.dim[0].label = "stones_unified_v1";
-                history.layout.dim[0].size = history.layout.dim[0].stride = 708;
-            }
             history.data = history_obs;
             history_pub_->publish(history);
         }

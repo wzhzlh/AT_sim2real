@@ -5,7 +5,7 @@
 #include <cstring>
 #include <mutex>
 
-// 实机、仿真和旁路推理共用同一套栅格解码与时效检查。
+// 实机与仿真共用同一套栅格解码与时效检查。
 class DogW1Elevation
 {
     using Image = sensor_msgs::msg::Image;

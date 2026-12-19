@@ -1,7 +1,5 @@
 # dog_w1 ros2_control sim2sim
 
-另见 [Student 雷达栅格与双输入推理](dog_w1_student.md)。
-
 实机入口与硬件映射见 [dog_w1 实机部署](dog_w1_real.md)。
 
 ## 启动
@@ -13,15 +11,15 @@ source install/setup.bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene
 ```
 
-### 六桩学生复测
+### 六桩残差策略复测
 
-默认综合场地 `scene` 已采用与 `scene_stones` 相同的六桩布局，默认 `stones_residual:=true`，加载 `policy/dog_w1/stones_residual` 的固定六桩残差策略。如需单独测试六桩，可改用以下命令。
+默认综合场地 `scene` 已采用与 `scene_stones` 相同的六桩布局，按键 5 固定加载 `policy/dog_w1/stones_residual` 的固定六桩残差策略。如需单独测试六桩，可改用以下命令。
 
 ```bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene_stones
 ```
 
-残差模式只在本机临时目录生成一份 MJCF 副本，把机身出生点改到起点平台中心 `2.98 1.9 0.55`，原场景文件不变；实机的起台位置检查仍然保留。改用 `stones_residual:=false` 可回到旧的 708 维双历史学生 `policy/dog_w1/stones`。
+残差模式只在本机临时目录生成一份 MJCF 副本，把机身出生点改到起点平台中心 `2.98 1.9 0.55`，原场景文件不变；实机的起台位置检查仍然保留。
 
 按 `0` 起立，站稳后按 `5`，待高程图、起台定位和轮载均有效后再按 `W` 或给大于 0.05 m/s 的纯前进指令。残差模式只接受 `x>0.05` 且 `|y|<0.1`、`|yaw|<0.1` 的直行指令，其他指令下轮速目标为零且不推进里程。空格暂停并清零轮速目标，按 `0` 回到站立。悬腿时暂停无法保证平衡。
 
@@ -29,11 +27,7 @@ ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:
 
 残差模式需在起始平台对正桩列后启动；仿真默认使用内置 MID-360 插件生成高程图，实机或外部建图端可发布 `/dog_w1/stones_elevation`（`32FC4`、96×64、`header.frame_id=base_yaw_forward_left_up`）。
 
-旧 708 维学生说明保留如下：按 `0` 起立，站稳后按 `5` 清除旧速度请求，再按 `W` 或给大于 0.05 m/s 的前进指令。控制器把直行前进请求设为 0.39 m/s，后退、横移和转向可使用平地分支，学生直接输出 16 个电机目标。
-
-按键 5 默认使用 `policy/dog_w1/stones_residual/`，设置 `stones_residual:=false` 时使用 `policy/dog_w1/stones/`；旁路节点仍读取 `stones`。
-
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。沟壑模型为[仿真实验版本](../policy/dog_w1/gap/README.md)。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 stones 需要局部高程图，其他目录使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 梅花桩反馈测试可加 `sim_speed_factor:=0.5`，让仿真以半速运行，为雷达扫描与推理留出时间。默认 `1.0`，也支持 `0.25`。无界面可加 `headless:=true`；无人值守运行加 `keyboard:=false`。
 
 ## 雷达栅格显示

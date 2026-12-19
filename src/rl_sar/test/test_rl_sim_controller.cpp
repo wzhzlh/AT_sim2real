@@ -152,102 +152,10 @@ TEST_F(DogW1ControllerTest, BlendsStandAndPolicyFromMeasuredState)
     EXPECT_EQ(efforts, passive);
 }
 
-TEST_F(DogW1ControllerTest, SwitchesBetweenHimAndDirectStudent)
-{
-    ASSERT_EQ(Step(1.0), return_type::OK);
-    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
-    ASSERT_EQ(Step(1.005), return_type::OK);
-    controller.control.SetKeyboard(Input::Keyboard::Num5);
-    ASSERT_EQ(Step(1.010), return_type::OK);
-    EXPECT_EQ(controller.config_name, "robot_lab");
-
-    auto node = controller.get_node();
-    auto pub = node->create_publisher<sensor_msgs::msg::Image>(
-        "/dog_w1/lidar_elevation", rclcpp::SensorDataQoS());
-    pub->on_activate();
-    sensor_msgs::msg::Image image;
-    image.header.frame_id = "mid360_yaw";
-    image.encoding = "32FC2";
-    image.height = 48;
-    image.width = 48;
-    image.step = 384;
-    image.data.resize(18432);
-    for (int i = 0; i < 48 * 48; ++i) {
-        // 模拟起点平台、低地和左右错开的前两桩。
-        const int x = i / 48, y = i % 48;
-        const bool high = (x < 27 && y >= 12 && y < 36) ||
-                          (x >= 29 && x < 33 && y >= 18 && y < 22) ||
-                          (x >= 35 && x < 39 && y >= 26 && y < 30);
-        const float cell[] = {high ? -.52f : -.72f, 1.f};
-        std::memcpy(image.data.data() + 8*i, cell, 8);
-    }
-    for (int i = 0; i < 50 && controller.lidar_elevation.empty(); ++i) {
-        image.header.stamp = node->now();
-        pub->publish(image);
-        rclcpp::sleep_for(std::chrono::milliseconds(5));
-        rclcpp::spin_some(node->get_node_base_interface());
-        ASSERT_EQ(Step(1.02 + 0.005 * i), return_type::OK);
-    }
-    ASSERT_EQ(controller.lidar_elevation.size(), 4608u);
-    controller.control.x = .3f;
-    controller.control.SetKeyboard(Input::Keyboard::Num5);
-    ASSERT_EQ(Step(1.30), return_type::OK);
-    // 仓库自带的旧学生与倒装雷达几何不兼容，切换应被拒绝。
-    const auto metadata = std::filesystem::path(POLICY_DIR) / "dog_w1" /
-        "stones" / "metadata.yaml";
-    if (std::filesystem::exists(metadata) &&
-        YAML::LoadFile(metadata.string())["grid"]["frame"].as<std::string>() != "mid360_yaw") {
-        EXPECT_EQ(controller.config_name, "robot_lab");
-        return;
-    }
-    ASSERT_TRUE(controller.rl_init_done);
-    EXPECT_EQ(controller.config_name, "stones");
-    EXPECT_EQ(controller.episode_length_buf, 0);
-    EXPECT_FLOAT_EQ(controller.control.x, 0.f);
-    EXPECT_FLOAT_EQ(controller.robot_command.motor_command.dq[12], 0.f);
-    controller.control.SetKeyboard(Input::Keyboard::W);
-    ASSERT_EQ(Step(1.305), return_type::OK);
-    EXPECT_FLOAT_EQ(controller.robot_command.motor_command.kp[2], 25.f);
-    EXPECT_FLOAT_EQ(controller.robot_command.motor_command.kd[12], .8f);
-    ASSERT_EQ(controller.history_obs.size(), 708u);
-    const auto first = controller.history_obs;
-    const auto patch = controller.ForwardHistory(first);
-    const auto grid = controller.lidar_elevation;
-    controller.lidar_elevation.assign(4608, 0.f);
-    EXPECT_NE(controller.ForwardHistory(first), patch);
-    controller.lidar_elevation = grid;
-    const auto previous_actions = controller.obs.actions;
-    EXPECT_TRUE(std::all_of(first.begin() + 354, first.begin() + 649, [](float v) { return v == 0.f; }));
-    states[54] = 0.4;
-    ASSERT_EQ(Step(1.310), return_type::OK);
-    EXPECT_TRUE(std::equal(first.begin(), first.begin() + 354, controller.history_obs.begin()));
-    EXPECT_TRUE(std::equal(previous_actions.begin(), previous_actions.end(), controller.history_obs.end() - 16));
-    ASSERT_EQ(Step(1.315), return_type::OK);
-    EXPECT_FLOAT_EQ(controller.history_obs[649], 0.f);
-    EXPECT_FLOAT_EQ(controller.history_obs[650], 0.f);
-    EXPECT_EQ(controller.robot_command.motor_command.q, controller.output_dof_pos);
-    ASSERT_EQ(Step(1.320), return_type::OK);
-    EXPECT_TRUE(std::equal(first.begin(), first.begin() + 354, controller.history_obs.begin()));
-    const auto fourth = controller.obs.actions;
-    ASSERT_EQ(Step(1.325), return_type::OK);
-    EXPECT_TRUE(std::equal(fourth.begin(), fourth.end(), controller.history_obs.begin() + 338));
-    const auto progress = controller.stones_progress;
-    controller.control.SetKeyboard(Input::Keyboard::Space);
-    ASSERT_EQ(Step(1.33), return_type::OK);
-    EXPECT_FLOAT_EQ(controller.stones_progress, progress);
-    EXPECT_FLOAT_EQ(controller.robot_command.motor_command.dq[12], 0.f);
-    controller.control.SetKeyboard(Input::Keyboard::Num9);
-    ASSERT_EQ(Step(1.335), return_type::OK);
-    ASSERT_EQ(controller.history_obs.size(), 354u);
-    EXPECT_TRUE(std::equal(controller.history_obs.begin(), controller.history_obs.begin() + 59, controller.history_obs.end() - 59));
-    EXPECT_EQ(controller.config_name, "bar");
-    EXPECT_EQ(controller.obs.actions.size(), 16u);
-}
-
-TEST_F(DogW1ControllerTest, PublishesActorHistoryForStudent)
+TEST_F(DogW1ControllerTest, PublishesActorHistory)
 {
     using Array = std_msgs::msg::Float32MultiArray;
-    auto listener = std::make_shared<rclcpp::Node>("test_student_history");
+    auto listener = std::make_shared<rclcpp::Node>("test_policy_history");
     std::vector<float> received;
     auto sub = listener->create_subscription<Array>("/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1),
         [&](Array::ConstSharedPtr msg) { received = msg->data; });
@@ -381,7 +289,6 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     // 不打开串口。给实机路径注入定位、四轮载荷、四通道图和静止姿态。
     auto node=controller.get_node();
     DogW1Stones stones;
-    controller.residual_stones=true;
     stones.Subscribe(node,controller,false);
     controller.config_name="stones";
     controller.InitRL("dog_w1/stones_residual");

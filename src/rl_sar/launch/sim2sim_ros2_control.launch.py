@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, Shutdown
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, SetEnvironmentVariable, Shutdown
 from launch.event_handlers import OnProcessExit, OnShutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -97,10 +97,9 @@ def launch_setup(context):
         get_package_share_directory(robot + "_description"), share / "policy", robot, scene, headless,
         LaunchConfiguration("sim_speed_factor").perform(context)
     )
-    residual = robot == "dog_w1" and LaunchConfiguration("stones_residual").perform(context) == "true"
     scene_files = None
-    if residual and scene in ("scene_stones", "scene"):
-        # 旧学生从 x=0.27 m 出发，残差策略需要从平台中心滚行。只修改本次运行的副本。
+    if robot == "dog_w1" and scene in ("scene_stones", "scene"):
+        # 梅花桩残差策略需要从平台中心滚行。只修改本次运行的副本。
         scene_files = tempfile.TemporaryDirectory(prefix="dog_w1_stones_")
         folder = Path(scene_files.name)
         root = ET.fromstring(description)
@@ -151,13 +150,6 @@ def launch_setup(context):
             target_action=controller,
             on_exit=lambda event, context: [keyboard] if event.returncode == 0 else [],
         )))
-    if LaunchConfiguration("student").perform(context).lower() == "true":
-        if robot != "dog_w1":
-            raise ValueError("Student 仅支持 dog_w1")
-        optional_nodes.append(Node(
-            package="rl_sar", executable="dog_w1_student", output="screen",
-            parameters=[{"use_sim_time": True}],
-        ))
     return optional_nodes + [
         Node(package="robot_state_publisher", executable="robot_state_publisher", output="screen",
              parameters=[robot_description, {"use_sim_time": True}]),
@@ -173,11 +165,11 @@ def launch_setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
+        # 屏蔽同域其它机器或残留实例发布的 /clock，避免控制器收到混合仿真时间。
+        SetEnvironmentVariable("ROS_LOCALHOST_ONLY", "1"),
         DeclareLaunchArgument("robot_name", default_value="atdog3", choices=["atdog", "atdog2", "atdog3", "dog_w1"]),
-        DeclareLaunchArgument("stones_residual", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("lidar", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("show_grid", default_value="true", choices=["true", "false"]),
-        DeclareLaunchArgument("student", default_value="false", choices=["true", "false"]),
         DeclareLaunchArgument("scene_name", default_value="scene"),
         DeclareLaunchArgument("sim_speed_factor", default_value="1.0", choices=["1.0", "0.5", "0.25"]),
         DeclareLaunchArgument("headless", default_value="false", choices=["true", "false"]),

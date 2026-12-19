@@ -1,4 +1,6 @@
-# dog_w1 梅花桩 Student 双输入推理
+# dog_w1 梅花桩 Student 双输入推理（历史文档）
+
+> 当前部署项目已移除师生训练 Student 双输入推理路径，本文仅保留历史接口说明；梅花桩使用 `policy/dog_w1/stones_residual` 残差策略，见 [sim2sim 文档](dog_w1_sim2sim.md) 与 [real 文档](dog_w1_real.md)。
 
 梅花桩统一使用 `policy/dog_w1/stones` 中的 unified02 学生。仿真和旁路节点均使用这一目录。实机的 `direct_stones` 参数仅用于启用梅花桩，默认关闭。该模型尚未经过实机验证。
 

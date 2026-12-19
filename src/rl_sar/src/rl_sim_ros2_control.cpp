@@ -32,7 +32,6 @@ Input::Keyboard ParseKey(const std::string& text)
 
 controller_interface::CallbackReturn RLSimController::on_init()
 {
-    auto_declare<bool>("stones_residual", false);
     auto_declare<std::string>("robot_name", "atdog3");
     auto_declare<std::string>("imu_name", "imu");
     auto_declare<std::string>("cmd_vel_topic", "/cmd_vel");
@@ -59,8 +58,7 @@ controller_interface::CallbackReturn RLSimController::on_configure(const rclcpp_
         Reset();
         if (robot_name == "dog_w1") {
             elevation_.Subscribe(get_node());
-            residual_stones = get_node()->get_parameter("stones_residual").as_bool();
-            if (residual_stones) stones_.Subscribe(get_node(), *this, true);
+            stones_.Subscribe(get_node(), *this, true);
             history_pub_ = rclcpp::create_publisher<std_msgs::msg::Float32MultiArray>(
                 *get_node(), "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
         } else
@@ -257,12 +255,10 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                     keys_.pop_front();
                 }
             }
-            if (robot_name == "dog_w1") elevation_.Read(get_node()->now(), lidar_elevation);
-            if (residual_stones) stones_.Read(*this, get_node()->now());
-            // 学生在终点停车后没有后续示范。参考进度到达停车段末尾时走原有站立过渡。
-            if (robot_name == "dog_w1" && config_name == "stones" && rl_init_done &&
-                !direct_stones && stones_progress >= 3.18f && control.current_keyboard == Input::Keyboard::None)
-                control.SetKeyboard(Input::Keyboard::Num0);
+            if (robot_name == "dog_w1") {
+                elevation_.Read(get_node()->now(), lidar_elevation);
+                stones_.Read(*this, get_node()->now());
+            }
             const auto* previous = fsm.current_state_.get();
             const bool switching = robot_name == "dog_w1" && rl_init_done &&
                 control.current_keyboard >= Input::Keyboard::Num1 && control.current_keyboard <= Input::Keyboard::Num9;
@@ -330,39 +326,16 @@ void RLSimController::RunModel()
 {
     if (this->rl_init_done && simulation_running)
     {
-        const bool stones = robot_name == "dog_w1" && config_name == "stones";
-        if (stones && residual_stones) {
+        if (robot_name == "dog_w1" && config_name == "stones") {
             stones_.Run(*this);
             return;
         }
-        const bool stopped = std::abs(control.x) <= .05f && std::abs(control.y) <= .05f && std::abs(control.yaw) <= .05f;
-        if (stones && stopped) {
-            auto& cmd = robot_command.motor_command;
-            if (episode_length_buf == 0) {
-                cmd.q = params.Get<std::vector<float>>("default_dof_pos");
-                cmd.kp = params.Get<std::vector<float>>("fixed_kp");
-                cmd.kd = params.Get<std::vector<float>>("fixed_kd");
-                std::fill(cmd.tau.begin(), cmd.tau.end(), 0.f);
-            }
-            std::fill(cmd.dq.begin(), cmd.dq.end(), 0.f);
-            return;
-        }
-        // 仅仿真使用训练时的腿部位置增益和轮速增益，实机配置保持不变。
-        if (robot_name == "dog_w1" && config_name == "stones" && episode_length_buf == 0) {
-            auto kp = params.Get<std::vector<float>>("rl_kp");
-            auto kd = params.Get<std::vector<float>>("rl_kd");
-            std::fill_n(kp.begin(), 12, 25.f);
-            std::fill(kd.begin() + 12, kd.end(), .8f);
-            params.config_node["rl_kp"] = kp;
-            params.config_node["rl_kd"] = kd;
-        }
         this->episode_length_buf += 1;
         this->obs.ang_vel = this->robot_state.imu.gyroscope;
-        const bool approach = stones && control.x > .05f && std::abs(control.y) < .1f && std::abs(control.yaw) < .1f;
-        obs.commands = {approach ? .39f : control.x, control.y, control.yaw};
         this->obs.base_quat = this->robot_state.imu.quaternion;
         this->obs.dof_pos = this->robot_state.motor_state.q;
         this->obs.dof_vel = this->robot_state.motor_state.dq;
+        obs.commands = {control.x, control.y, control.yaw};
 
         this->obs.actions = this->Forward();
         this->ComputeOutput(this->obs.actions, this->output_dof_pos, this->output_dof_vel, this->output_dof_tau);
@@ -375,10 +348,7 @@ void RLSimController::RunModel()
         {
             output_dof_vel_queue.push(this->output_dof_vel);
         }
-        if (robot_name == "dog_w1" && config_name == "stones" && !residual_stones) {
-            // 反馈策略在本电机步写入目标，不能额外延迟一帧。
-            static_cast<RLFSMState&>(*fsm.current_state_).RLControl();
-        } else if (!this->output_dof_tau.empty())
+        if (!this->output_dof_tau.empty())
         {
             output_dof_tau_queue.push(this->output_dof_tau);
         }
@@ -407,24 +377,15 @@ std::vector<float> RLSimController::Forward()
     if (this->params.Get<std::vector<int>>("observations_history").size() != 0)
     {
         // 首帧已读到仿真实际姿态，覆盖 InitRL 预填的默认姿态。
-        if (robot_name == "dog_w1" && config_name == "stones" && !residual_stones) {
-            UpdateStonesFeedback(clamped_obs);
-        } else {
-            if (robot_name == "dog_w1" && history_obs.empty())
-                history_obs_buf.reset({0}, clamped_obs);
-            else
-                history_obs_buf.insert(clamped_obs);
-            history_obs = history_obs_buf.get_obs_vec(params.Get<std::vector<int>>("observations_history"));
-        }
+        if (robot_name == "dog_w1" && history_obs.empty())
+            history_obs_buf.reset({0}, clamped_obs);
+        else
+            history_obs_buf.insert(clamped_obs);
+        history_obs = history_obs_buf.get_obs_vec(params.Get<std::vector<int>>("observations_history"));
         actions = ForwardHistory(history_obs);
         if (history_pub_ && history_pub_->get_subscription_count() > 0)
         {
             std_msgs::msg::Float32MultiArray history;
-            if (config_name == "stones" && !residual_stones) {
-                history.layout.dim.resize(1);
-                history.layout.dim[0].label = "stones_unified_v1";
-                history.layout.dim[0].size = history.layout.dim[0].stride = 708;
-            }
             history.data = history_obs;
             history_pub_->publish(history);
         }

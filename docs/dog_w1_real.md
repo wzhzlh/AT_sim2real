@@ -1,7 +1,5 @@
 # dog_w1 实机部署
 
-另见 [Student 雷达栅格与双输入推理](dog_w1_student.md)。
-
 入口为 `src/rl_sar/src/rl_real_dog_w1.cpp`，可执行文件为 `rl_real_dog_w1`。
 参考 atdog 的 12 腿关节 + 4 轮协议，以及 atdog2 的串口 IMU 和 `robot_move_cmd` 通信。
 复用 `policy/dog_w1/robot_lab` 下的 HIM 导出模型、354 维历史输入、16 维动作、dog_w1 FSM 和 command-reset 相位。
@@ -17,10 +15,10 @@ ros2 launch obstacle_game real_dog_w1.launch.py
 
 ## 梅花桩残差模式
 
-实机默认使用旧的 708 维双历史学生 `policy/dog_w1/stones`。启用固定六桩残差策略需同时打开两个参数：
+实机梅花桩固定使用 `policy/dog_w1/stones_residual` 残差策略，需打开 `direct_stones` 参数：
 
 ```bash
-ros2 run rl_sar rl_real_dog_w1 --ros-args -p direct_stones:=true -p stones_residual:=true
+ros2 run rl_sar rl_real_dog_w1 --ros-args -p direct_stones:=true
 ```
 
 残差模式加载 `policy/dog_w1/stones_residual/policy.pt`，要求外部持续发布以下三路消息，任一缺失或过期时按 `5` 会被拒绝并提示等待，运行中失效会退出策略回到站立：
@@ -31,9 +29,9 @@ ros2 run rl_sar rl_real_dog_w1 --ros-args -p direct_stones:=true -p stones_resid
 | `/dog_w1/stones_elevation` | `sensor_msgs/msg/Image` | `encoding=32FC4`，四通道依次为相对机身高度、有效位、置信度、边缘分；`height=96`、`width=64`、`frame_id=base_yaw_forward_left_up`，行沿 x、列沿 y，分辨率 0.025 m，覆盖 x∈[-0.8, 1.6) m、y∈[-0.8, 0.8) m |
 | `/dog_w1/wheel_loads` | `std_msgs/msg/Float32MultiArray` | 4 个非负有限轮载，顺序为 FL、FR、RL、RR（N），超过 50 ms 过期时拒绝 |
 
-仿真端由 MuJoCo 接触力计算这四路轮载，实机不接受仿真回退；轮心与雅可比由本机 MJCF 计算。旧模型可在 `stones_residual:=false` 时继续使用，此时仍按旧双输入学生和 5 cm 栅格路径运行。
+仿真端由 MuJoCo 接触力计算这四路轮载，实机不接受仿真回退；轮心与雅可比由本机 MJCF 计算。
 
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 gap 和 stones 需要雷达栅格，其他目录使用单输入 HIM。当前缺少 gap 双输入权重，按 4 会提示并保持原状态。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 stones 需要局部高程图，其他目录使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 启动先验证模型，再打开驱动；初始为被动模式，收到有效电机和 IMU 反馈后才执行 FSM。
 
 ## IMU 与硬件腿序

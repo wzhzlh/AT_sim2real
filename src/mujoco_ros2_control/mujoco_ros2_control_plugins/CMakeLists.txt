@@ -9,6 +9,7 @@ export_windows_symbols()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(pluginlib REQUIRED)
+find_package(robot_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(glfw3 REQUIRED)
@@ -46,6 +47,7 @@ add_library(mujoco_ros2_control_plugins_impl SHARED
 target_link_libraries(mujoco_ros2_control_plugins_impl PUBLIC
   mujoco_ros2_control_plugins
   pluginlib::pluginlib
+  ${robot_msgs_TARGETS}
   ${sensor_msgs_TARGETS}
   ${std_srvs_TARGETS}
   glfw

@@ -296,7 +296,7 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     controller.robot_state.motor_state.q=controller.params.Get<std::vector<float>>("default_dof_pos");
     controller.robot_state.imu.quaternion={1,0,0,0};
     auto qos=rclcpp::SensorDataQoS().keep_last(1);
-    using Grid=sensor_msgs::msg::Image;
+    using Grid=robot_msgs::msg::StonesElevation;
     using Loads=std_msgs::msg::Float32MultiArray;
     using Odom=nav_msgs::msg::Odometry;
     auto map=rclcpp::create_publisher<Grid>(*node,"/dog_w1/stones_elevation",qos);
@@ -304,9 +304,11 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     auto force=rclcpp::create_publisher<Loads>(*node,"/dog_w1/wheel_loads",qos);
     Grid g;
     g.header.frame_id="base_yaw_forward_left_up";
-    g.height=96; g.width=64; g.step=1024; g.encoding="32FC4"; g.data.resize(96*1024);
-    float pixel[]={-.246f,1.f,1.f,1.f};
-    for (size_t k=0;k<g.data.size();k+=16) std::memcpy(g.data.data()+k,pixel,16);
+    g.height=96; g.width=64; g.resolution=0.025f;
+    g.height_from_base.assign(96*64,-.246f);
+    g.valid.assign(96*64,1.f);
+    g.confidence.assign(96*64,1.f);
+    g.edge_score.assign(96*64,1.f);
     Loads f;
     f.data={42,42,42,42};
     Odom odom;
@@ -344,8 +346,16 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     f.data[0]=NAN;
     refresh();
     EXPECT_FALSE(controller.stones_ready);
-    g.width=48;
+    g.height_from_base[0]=NAN;
     f.data[0]=42;
+    refresh();
+    EXPECT_FALSE(controller.stones_ready);
+    g.height_from_base[0]=-.246f;
+    g.resolution=0.05f;
+    refresh();
+    EXPECT_FALSE(controller.stones_ready);
+    g.resolution=0.025f;
+    g.edge_score.pop_back();
     refresh();
     EXPECT_FALSE(controller.stones_ready);
 }

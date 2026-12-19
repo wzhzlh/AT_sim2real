@@ -2,7 +2,7 @@
 #include "rl_sdk.hpp"
 #include <mujoco/mujoco.h>
 #include <nav_msgs/msg/odometry.hpp>
-#include <sensor_msgs/msg/image.hpp>
+#include <robot_msgs/msg/stones_elevation.hpp>
 #include <std_msgs/msg/float32_multi_array.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <array>
@@ -13,7 +13,7 @@ class DogW1Stones
 {
     using Odom = nav_msgs::msg::Odometry;
     using Forces = std_msgs::msg::Float32MultiArray;
-    using Image = sensor_msgs::msg::Image;
+    using Image = robot_msgs::msg::StonesElevation;
     using Clock = std::chrono::steady_clock;
     rclcpp::Subscription<Odom>::SharedPtr odom_sub_;
     rclcpp::Subscription<Forces>::SharedPtr force_sub_;

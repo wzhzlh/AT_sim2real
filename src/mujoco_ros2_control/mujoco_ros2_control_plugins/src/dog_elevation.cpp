@@ -3,6 +3,7 @@
 #include <cstring>
 #include <random>
 #include <pluginlib/class_list_macros.hpp>
+#include <robot_msgs/msg/stones_elevation.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include "mujoco_ros2_control_plugins/mujoco_ros2_control_plugins_base.hpp"
 
@@ -24,7 +25,8 @@ class DogElevation : public MuJoCoROS2ControlPluginBase, public SceneOverlaySour
   double scan_ = -1, publish_ = -1;
   std::vector<mjvGeom> markers_;
   std::mt19937 random_{42};
-  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_, local_publisher_;
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_;
+  rclcpp::Publisher<robot_msgs::msg::StonesElevation>::SharedPtr local_publisher_;
 
 public:
   bool init(rclcpp::Node::SharedPtr node, const mjModel* model, mjData*) override
@@ -40,7 +42,7 @@ public:
     lidar_ = mj_name2id(model, mjOBJ_SITE, "mid360");
     publisher_ = node->create_publisher<sensor_msgs::msg::Image>(
         "/dog_w1/lidar_elevation", rclcpp::SensorDataQoS().keep_last(1));
-    local_publisher_ = node->create_publisher<sensor_msgs::msg::Image>(
+    local_publisher_ = node->create_publisher<robot_msgs::msg::StonesElevation>(
         "/dog_w1/stones_elevation", rclcpp::SensorDataQoS().keep_last(1));
     return lidar_ >= 0;
   }
@@ -119,20 +121,22 @@ public:
       std::memcpy(msg.data.data() + i * sizeof(pair), pair, sizeof(pair));
     }
 
-    // 与 DogW1Stones::Read 的旧 MID-360 图转换保持一致，同时发布策略实际使用的四通道局部图。
+    // 与策略输入一致：base_yaw_forward_left_up 系 96×64 局部高程图，实机由外部建图端发布同一消息。
     const auto* base = data->xmat + 9 * model->jnt_bodyid[0];
     const double base_yaw = atan2(base[3], base[0]);
     const double bc = cos(base_yaw), bs = sin(base_yaw);
     const double bx = data->qpos[0], by = data->qpos[1], bz = data->qpos[2];
     const double ox = pos[0] - bx, oy = pos[1] - by, oz = pos[2] - bz;
-    sensor_msgs::msg::Image local;
+    robot_msgs::msg::StonesElevation local;
     local.header = msg.header;
     local.header.frame_id = "base_yaw_forward_left_up";
     local.height = local_nx;
     local.width = local_ny;
-    local.encoding = "32FC4";
-    local.step = local_ny * 4 * sizeof(float);
-    local.data.resize(local_nx * local.step);
+    local.resolution = 0.025f;
+    local.height_from_base.assign(local_cells, 0.f);
+    local.valid.assign(local_cells, 0.f);
+    local.confidence.assign(local_cells, 0.f);
+    local.edge_score.assign(local_cells, 0.f);
     int sum[local_nx + 1][local_ny + 1]{};
     for (int i = 0; i < local_nx; ++i)
     {
@@ -149,10 +153,11 @@ public:
           std::memcpy(pair, msg.data.data() + (a * side + bcol) * sizeof(pair), sizeof(pair));
           valid = pair[1] > 0.5f;
         }
-        const float v[4] = {valid ? static_cast<float>(pair[0] + oz) : 0.f, valid ? 1.f : 0.f,
-                            valid ? 1.f / 3.f : 0.f, 0.f};
-        std::memcpy(local.data.data() + (i * local_ny + j) * 16, v, 16);
-        sum[i + 1][j + 1] = sum[i][j + 1] + sum[i + 1][j] - sum[i][j] + (valid && v[0] + bz > 0.165);
+        const int idx = i * local_ny + j;
+        local.height_from_base[idx] = valid ? static_cast<float>(pair[0] + oz) : 0.f;
+        local.valid[idx] = valid ? 1.f : 0.f;
+        local.confidence[idx] = valid ? 1.f / 3.f : 0.f;
+        sum[i + 1][j + 1] = sum[i][j + 1] + sum[i + 1][j] - sum[i][j] + (valid && local.height_from_base[idx] + bz > 0.165);
       }
     }
     for (int i = 0; i < local_nx; ++i)
@@ -167,8 +172,7 @@ public:
           const int n = sum[b1][e] - sum[a][e] - sum[b1][c] + sum[a][c];
           score += (n >= 0.88 * (2 * k + 1) * (2 * k + 1)) - (n == 0);
         }
-        const float edge = static_cast<float>(score) / 3.f;
-        std::memcpy(local.data.data() + (i * local_ny + j) * 16 + 12, &edge, 4);
+        local.edge_score[i * local_ny + j] = static_cast<float>(score) / 3.f;
       }
     }
 
@@ -181,13 +185,12 @@ public:
       {
         for (int j = 0; j < local_ny; ++j)
         {
-          float v[4];
-          std::memcpy(v, local.data.data() + (i * local_ny + j) * 16, 16);
-          if (!v[1]) continue;
+          const int idx = i * local_ny + j;
+          if (!local.valid[idx]) continue;
           const double x = (i + 0.5) * 0.025 - 0.8, y = (j + 0.5) * 0.025 - 0.8;
-          const mjtNum center[] = {bx + bc * x - bs * y, by + bs * x + bc * y, bz + v[0] + 0.012};
+          const mjtNum center[] = {bx + bc * x - bs * y, by + bs * x + bc * y, bz + local.height_from_base[idx] + 0.012};
           const mjtNum size[] = {0.011, 0.011, 0.002};
-          const float t = std::clamp((v[0] + 0.65f) / 0.5f, 0.f, 1.f);
+          const float t = std::clamp((local.height_from_base[idx] + 0.65f) / 0.5f, 0.f, 1.f);
           const float rgba[] = {t, 0.4f + 0.6f * (1.f - std::abs(2*t - 1)), 1.f - t, 0.8f};
           auto& geom = markers_.emplace_back();
           mjv_initGeom(&geom, mjGEOM_BOX, size, center, mat, rgba);

@@ -22,6 +22,7 @@
   <depend>rclcpp</depend>
   <depend>ros2_control_cmake</depend>
   <depend>pluginlib</depend>
+  <depend>robot_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>std_srvs</depend>
   <depend>libglfw3-dev</depend>

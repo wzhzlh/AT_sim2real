@@ -148,13 +148,15 @@ void DogW1Stones::Read(RL& rl, const rclcpp::Time& now)
     auto& g = rl.stones_grid;
     constexpr int cells=96*64;
     if (!grid) return;
+    // 实机由外部建图/雷达端发布 StonesElevation，仿真由 MuJoCo 插件发布同一消息。
     double t = (now-rclcpp::Time(grid->header.stamp)).seconds();
     if (t<-.02 || t>.30 || grid->header.frame_id!="base_yaw_forward_left_up" ||
-        grid->encoding!="32FC4" || grid->is_bigendian || grid->height!=96 || grid->width!=64 ||
-        grid->step<1024 || grid->data.size()!=96ull*grid->step) return;
+        grid->height!=96 || grid->width!=64 || std::abs(grid->resolution-.025f)>1e-4f ||
+        grid->height_from_base.size()!=cells || grid->valid.size()!=cells ||
+        grid->confidence.size()!=cells || grid->edge_score.size()!=cells) return;
     for (int i=0; i<cells; ++i) {
-        float v[4];
-        std::memcpy(v, grid->data.data()+i/64*grid->step+i%64*16,16);
+        const float v[4] = {grid->height_from_base[i], grid->valid[i],
+                            grid->confidence[i], grid->edge_score[i]};
         if ((v[1]!=0 && v[1]!=1) || !(v[2]>=0 && v[2]<=1) || !(std::abs(v[3])<=1) ||
             (v[1] && !std::isfinite(v[0]))) return;
         for (int k=0; k<4; ++k) g[k*cells+i] = k==0 && !v[1] ? 0 : v[k];

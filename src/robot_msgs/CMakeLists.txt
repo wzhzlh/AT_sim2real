@@ -28,6 +28,7 @@ if($ENV{ROS_DISTRO} MATCHES "foxy|humble")
     "msg/RobStride.msg"
     "msg/Servo.msg"
     "msg/Vis.msg" 
+    "msg/StonesElevation.msg"
     DEPENDENCIES builtin_interfaces std_msgs geometry_msgs sensor_msgs
   )
   ament_export_dependencies(rosidl_default_runtime)

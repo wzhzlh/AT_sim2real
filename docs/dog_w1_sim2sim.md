@@ -32,7 +32,7 @@ ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:
 
 ## 雷达栅格显示
 
-启动后，MuJoCo 窗口默认显示内置雷达插件发往 `/dog_w1/lidar_elevation` 的 48×48 栅格，不用先切换策略。每格间距 5 cm，随机身航向旋转。颜色按相对雷达中心高度从蓝色（−0.65 m 及以下）过渡到橙色（−0.15 m 及以上）。色块中心比测得的高程抬高 1.2 cm，减少地表遮挡。未知格不绘制，低于地表的回波也可能被遮挡。
+启动后，MuJoCo 窗口默认显示内置雷达插件生成、并直接供控制器使用的 `/dog_w1/stones_elevation` 局部高程图，不用先切换策略。该图与策略输入一致：`base_yaw_forward_left_up` 系、96×64、2.5 cm 栅格，四通道为相对机身高度、有效位、置信度和边缘分。颜色按相对机身高度从蓝色（−0.65 m 及以下）过渡到橙色（−0.15 m 及以上）。色块中心比测得的高程抬高 1.2 cm，减少地表遮挡。未知格不绘制，低于地表的回波也可能被遮挡。插件仍兼容发布 `/dog_w1/lidar_elevation` 的旧 MID-360 48×48 栅格。
 
 加 `show_grid:=false` 可隐藏色块并保留雷达数据。`headless:=true` 时不生成色块。`lidar:=false` 会关闭内置雷达和显示，外部建图消息仍可供控制器使用。
 

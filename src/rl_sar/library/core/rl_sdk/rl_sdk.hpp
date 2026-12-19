@@ -253,7 +253,6 @@ public:
     // history buffer
     ObservationBuffer history_obs_buf;
     std::vector<float> history_obs;
-    std::vector<float> lidar_elevation;
     bool direct_stones = false;
     bool stones_ready = false;
     std::vector<float> stones_grid, stones_centers, stones_target;

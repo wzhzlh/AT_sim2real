@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "rl_sdk.hpp"
-#include "dog_w1_elevation.hpp"
 #include "dog_w1_stones.hpp"
 #include <std_msgs/msg/float32_multi_array.hpp>
 #include "loop.hpp"
@@ -17,7 +16,6 @@ public:
     explicit RLRealDogW1(const rclcpp::Node::SharedPtr& node);
     ~RLRealDogW1();
 private:
-    DogW1Elevation elevation_;
     DogW1Stones stones_;
     rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr history_pub_;
     std::vector<float> Forward() override;

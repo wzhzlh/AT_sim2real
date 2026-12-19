@@ -291,7 +291,7 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     DogW1Stones stones;
     stones.Subscribe(node,controller,false);
     controller.config_name="stones";
-    controller.InitRL("dog_w1/stones_residual");
+    controller.InitRL("dog_w1/stones");
     controller.rl_init_done=true;
     controller.robot_state.motor_state.q=controller.params.Get<std::vector<float>>("default_dof_pos");
     controller.robot_state.imu.quaternion={1,0,0,0};

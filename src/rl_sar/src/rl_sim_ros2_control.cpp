@@ -57,7 +57,6 @@ controller_interface::CallbackReturn RLSimController::on_configure(const rclcpp_
         // Runtime buffers only; the FSM is built on activation so it is created once.
         Reset();
         if (robot_name == "dog_w1") {
-            elevation_.Subscribe(get_node());
             stones_.Subscribe(get_node(), *this, true);
             history_pub_ = rclcpp::create_publisher<std_msgs::msg::Float32MultiArray>(
                 *get_node(), "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
@@ -256,7 +255,6 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                 }
             }
             if (robot_name == "dog_w1") {
-                elevation_.Read(get_node()->now(), lidar_elevation);
                 stones_.Read(*this, get_node()->now());
             }
             const auto* previous = fsm.current_state_.get();

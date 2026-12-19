@@ -52,14 +52,14 @@ double path(int leg, double x, double& lift)
 void DogW1Stones::Init(RL& rl)
 {
     const auto root = std::filesystem::path(POLICY_DIR);
-    auto meta = YAML::LoadFile((root/"dog_w1/stones_residual/policy_metadata.json").string());
+    auto meta = YAML::LoadFile((root/"dog_w1/stones/policy_metadata.json").string());
     const auto scan = meta["terrain_scan"];
     if (meta["history_order"].as<std::string>() != "oldest_to_latest" ||
         meta["num_actor_obs"].as<int>() != 354 || meta["num_actions"].as<int>() != 16 ||
         scan["local_elevation_shape"].as<std::vector<int>>() != std::vector<int>{4,96,64} ||
         scan["exported_inputs"].as<std::vector<std::string>>() !=
             std::vector<std::string>{"obs_history","local_elevation","stone_centers","foot_plan"})
-        throw std::runtime_error("stones_residual 导出接口不匹配");
+        throw std::runtime_error("stones 导出接口不匹配");
     rl.stones_centers.clear();
     for (auto row : meta["elevation_contract"]["fixed_tops_m"])
         for (auto v : row) rl.stones_centers.push_back(v.as<float>());
@@ -147,47 +147,17 @@ void DogW1Stones::Read(RL& rl, const rclcpp::Time& now)
     }
     auto& g = rl.stones_grid;
     constexpr int cells=96*64;
-    if (grid) {
-        double t = (now-rclcpp::Time(grid->header.stamp)).seconds();
-        if (t<-.02 || t>.30 || grid->header.frame_id!="base_yaw_forward_left_up" ||
-            grid->encoding!="32FC4" || grid->is_bigendian || grid->height!=96 || grid->width!=64 ||
-            grid->step<1024 || grid->data.size()!=96ull*grid->step) return;
-        for (int i=0; i<cells; ++i) {
-            float v[4];
-            std::memcpy(v, grid->data.data()+i/64*grid->step+i%64*16,16);
-            if ((v[1]!=0 && v[1]!=1) || !(v[2]>=0 && v[2]<=1) || !(std::abs(v[3])<=1) ||
-                (v[1] && !std::isfinite(v[0]))) return;
-            for (int k=0; k<4; ++k) g[k*cells+i] = k==0 && !v[1] ? 0 : v[k];
-        }
-    } else {
-        if (rl.lidar_elevation.size()!=4608) return;
-        // 兼容旧 MID360 图。旧列向右，训练列向左。未知区不外推高度。
-        const auto* r = d->site_xmat+9*lidar_;
-        const auto* b = d->xmat+9*m->jnt_bodyid[0];
-        double yaw=std::atan2(b[3],b[0]), angle=std::atan2(r[3],r[0]);
-        V offset=Eigen::Map<V>(d->site_xpos+3*lidar_)-Eigen::Map<V>(d->qpos);
-        int sum[97][65]{};
-        for (int i=0; i<96; ++i) for (int j=0; j<64; ++j) {
-            double x=(i+.5)*.025-.8, y=(j+.5)*.025-.8;
-            double dx=cos(yaw)*x-sin(yaw)*y-offset.x(), dy=sin(yaw)*x+cos(yaw)*y-offset.y();
-            int a=std::lround((cos(angle)*dx+sin(angle)*dy+1.175)/.05);
-            int bcol=std::lround((sin(angle)*dx-cos(angle)*dy+1.175)/.05);
-            int id=i*64+j, old=a*48+bcol;
-            bool valid=a>=0 && a<48 && bcol>=0 && bcol<48 && rl.lidar_elevation[2304+old]>.5f;
-            g[id]=valid ? rl.lidar_elevation[old]+offset.z() : 0.;
-            g[cells+id]=valid;
-            g[2*cells+id]=valid ? 1.f/3 : 0.f;
-            sum[i+1][j+1]=sum[i][j+1]+sum[i+1][j]-sum[i][j]+(valid && g[id]+base.z()>.165);
-        }
-        for (int i=0; i<96; ++i) for (int j=0; j<64; ++j) {
-            int score=0;
-            for (int k : {1,2,3}) {
-                int a=std::max(i-k,0), b1=std::min(i+k+1,96), c=std::max(j-k,0), e=std::min(j+k+1,64);
-                int n=sum[b1][e]-sum[a][e]-sum[b1][c]+sum[a][c];
-                score += (n>=.88*(2*k+1)*(2*k+1))-(n==0);
-            }
-            g[3*cells+i*64+j]=score/3.f;
-        }
+    if (!grid) return;
+    double t = (now-rclcpp::Time(grid->header.stamp)).seconds();
+    if (t<-.02 || t>.30 || grid->header.frame_id!="base_yaw_forward_left_up" ||
+        grid->encoding!="32FC4" || grid->is_bigendian || grid->height!=96 || grid->width!=64 ||
+        grid->step<1024 || grid->data.size()!=96ull*grid->step) return;
+    for (int i=0; i<cells; ++i) {
+        float v[4];
+        std::memcpy(v, grid->data.data()+i/64*grid->step+i%64*16,16);
+        if ((v[1]!=0 && v[1]!=1) || !(v[2]>=0 && v[2]<=1) || !(std::abs(v[3])<=1) ||
+            (v[1] && !std::isfinite(v[0]))) return;
+        for (int k=0; k<4; ++k) g[k*cells+i] = k==0 && !v[1] ? 0 : v[k];
     }
     rl.stones_ready = std::any_of(g.begin()+cells,g.begin()+2*cells,[](float v){return v>.5f;});
 }

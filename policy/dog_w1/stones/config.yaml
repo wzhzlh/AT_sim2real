@@ -1,8 +1,4 @@
-# Copyright (c) 2024-2025 Ziqi Fan
-# SPDX-License-Identifier: Apache-2.0
-
-# Student: history [1,708] + lidar_elevation [1,2,48,48] -> 16 actions.
-# 先拼接 50 Hz 平地历史，再拼接 200 Hz 电机历史，各六帧。
+# HIM 单历史 + 局部高程图 + 桩心 + 当前单步目标，输出仅作残差。
 dog_w1/stones:
   model_name: "policy.pt"
   num_observations: 59
@@ -11,20 +7,20 @@ dog_w1/stones:
   observations_history: [5, 4, 3, 2, 1, 0]  # 0 is the latest observation
   observations_history_priority: "time"  # "time" or "term" priority
   expected_history_layout: "time_major_oldest_to_current"
-  expected_policy_input_dim: 708
+  expected_policy_input_dim: 354
   clip_obs: 100.0
   clip_actions_lower: []
   clip_actions_upper: []
-  rl_kp: [25.0, 25.0, 28.0,
-          25.0, 25.0, 28.0,
-          25.0, 25.0, 28.0,
-          25.0, 25.0, 28.0,
+  rl_kp: [25.0, 25.0, 25.0,
+          25.0, 25.0, 25.0,
+          25.0, 25.0, 25.0,
+          25.0, 25.0, 25.0,
           0.0, 0.0, 0.0, 0.0]
   rl_kd: [0.5, 0.5, 0.5,
           0.5, 0.5, 0.5,
           0.5, 0.5, 0.5,
           0.5, 0.5, 0.5,
-          0.22, 0.22, 0.22, 0.22]
+          0.8, 0.8, 0.8, 0.8]
   fixed_kp: [80.0, 80.0, 80.0,
              80.0, 80.0, 80.0,
              80.0, 80.0, 80.0,

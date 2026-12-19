@@ -36,7 +36,6 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         std::cerr << "dog_w1 motor error: " << error << std::endl;
         rclcpp::shutdown();
     });
-    elevation_.Subscribe(node_);
     if (direct_stones) stones_.Subscribe(node_, *this, false);
     history_pub_ = node_->create_publisher<std_msgs::msg::Float32MultiArray>(
         "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
@@ -152,7 +151,6 @@ void RLRealDogW1::Tick()
                 control.setVel(0,0,0);
             }
         }
-        elevation_.Read(node_->now(), lidar_elevation);
         if (direct_stones) stones_.Read(*this, node_->now());
         StateController(&robot_state, &robot_command);
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;

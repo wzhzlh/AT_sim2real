@@ -190,7 +190,7 @@ public:
         rl.output_dof_vel_queue.clear();
         rl.output_dof_tau_queue.clear();
         try {
-            rl.InitRL(rl.robot_name + "/" + (rl.config_name == "stones" ? "stones_residual" : rl.config_name));
+            rl.InitRL(rl.robot_name + "/" + rl.config_name);
             if (rl.config_name == "stones") rl.control.setVel(0.f, 0.f, 0.f);
             loaded_ = true;
             rl.rl_init_done = true;

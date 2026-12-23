@@ -24,7 +24,7 @@ inline const char* PolicyForKey(const RL& rl, Input::Keyboard key)
         return nullptr;
     }
     if (!rl.stones_ready) {
-        std::cout << LOGGER::WARNING << "梅花桩等待有效高程图、起台定位和轮载" << std::endl;
+        std::cout << LOGGER::WARNING << "梅花桩等待有效机身状态和起台定位" << std::endl;
         return nullptr;
     }
     return policy;
@@ -210,9 +210,12 @@ public:
         }
         if (!loaded_) return;
         if (rl.config_name == "stones" && !rl.stones_ready) {
-            std::cout << LOGGER::WARNING << "梅花桩高程图、定位或轮载失效，退出策略回到站立" << std::endl;
+            std::cout << LOGGER::WARNING << "梅花桩机身状态或定位失效，退出策略回到站立" << std::endl;
             rl.rl_init_done = false;
             rl.control.setVel(0, 0, 0);
+            // 状态机下一周期才进入站立，当前周期先撤销轮速指令。
+            auto& dq = fsm_command->motor_command.dq;
+            std::fill(dq.begin(), dq.end(), 0.f);
             rl.fsm.RequestStateChange("RLFSMStateGetUp");
             return;
         }

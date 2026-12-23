@@ -1,4 +1,4 @@
-# HIM 单历史 + 局部高程图 + 桩心 + 当前单步目标，输出仅作残差。
+# 第 2400 轮固定六桩。地图和桩心内置，输入为本体历史、机身位姿和单步目标，输出仅作残差。
 dog_w1/stones:
   model_name: "policy.pt"
   num_observations: 59

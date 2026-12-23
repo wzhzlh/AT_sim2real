@@ -1,14 +1,15 @@
 #include "dog_w1_stones.hpp"
 #include <Eigen/Dense>
 #include <filesystem>
-#include <cstring>
 
 namespace
 {
 using V = Eigen::Vector3d;
 using M = Eigen::Matrix3d;
 using Four = Eigen::Vector4d;
-constexpr double speed = .325, dt = .005, radius = .0765;
+constexpr double speed = .26, dt = .005, radius = .0765;
+// 训练工作区 stones_residual.py 当前标定值。
+constexpr double lateral_shift = .065, exit_shift = .032, contact_d = 20., support_share = .85;
 constexpr double side[] = {1,-1,1,-1};
 // 与 Isaac Lab StonesPlanner.knots 一致。列为起摆、落地里程和轮心起止横坐标。
 struct Knot { double begin, end, from, to; };
@@ -56,15 +57,17 @@ void DogW1Stones::Init(RL& rl)
     const auto scan = meta["terrain_scan"];
     if (meta["history_order"].as<std::string>() != "oldest_to_latest" ||
         meta["num_actor_obs"].as<int>() != 354 || meta["num_actions"].as<int>() != 16 ||
-        scan["local_elevation_shape"].as<std::vector<int>>() != std::vector<int>{4,96,64} ||
+        scan["full_elevation_shape"].as<std::vector<int>>() != std::vector<int>{86,24} ||
+        scan["stone_centers_shape"].as<std::vector<int>>() != std::vector<int>{6,3} ||
+        scan["embedded_constants"].as<std::vector<std::string>>() !=
+            std::vector<std::string>{"full_elevation","stone_centers"} ||
         scan["exported_inputs"].as<std::vector<std::string>>() !=
-            std::vector<std::string>{"obs_history","local_elevation","stone_centers","foot_plan"})
+            std::vector<std::string>{"obs_history","map_pose","single_target"} ||
+        meta["elevation_contract"]["map_pose"].as<std::vector<std::string>>() !=
+            std::vector<std::string>{"base_x_m","base_y_m","base_z_m","cos_yaw","sin_yaw"})
         throw std::runtime_error("stones 导出接口不匹配");
-    rl.stones_centers.clear();
-    for (auto row : meta["elevation_contract"]["fixed_tops_m"])
-        for (auto v : row) rl.stones_centers.push_back(v.as<float>());
+    rl.stones_map_pose.assign(5, 0.f);
     rl.stones_target.assign(8, 0.f);
-    rl.stones_grid.assign(4*96*64, 0.f);
     char error[1024]{};
     auto file = root.parent_path()/"src/rl_sar_zoo/dog_w1_description/mjcf/scene_stones.xml";
     model_.reset(mj_loadXML(file.c_str(), nullptr, error, sizeof(error)));
@@ -77,30 +80,18 @@ void DogW1Stones::Init(RL& rl)
         if (joints_[j] <= 0) throw std::runtime_error("关节缺失 " + names[j]);
     }
     for (int i=0; i<4; ++i) feet_[i] = model_->jnt_bodyid[joints_[12+(i^1)]];
-    lidar_ = mj_name2id(model_.get(), mjOBJ_SITE, "mid360");
-    if (lidar_ < 0) throw std::runtime_error("缺少 mid360 外参");
 }
 
-// 定位使用起台坐标系。仿真用同一份 MJCF 重建接触，实机只接受外部轮载。
+// 定位使用起台坐标系。控制器只用关节和机身状态重建轮心、雅可比与重力补偿，不读取接触力。
 void DogW1Stones::Read(RL& rl, const rclcpp::Time& now)
 {
     rl.stones_ready = false;
     const auto clock = Clock::now();
     Odom::ConstSharedPtr odom;
-    Image::ConstSharedPtr grid;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!odom_ || clock-pose_received_ > std::chrono::milliseconds(100)) return;
         odom = odom_;
-        grid = grid_;
-        if (grid && clock-grid_received_ > std::chrono::milliseconds(300)) return;
-        if (!sim_) {
-            if (!forces_ || forces_->data.size()!=4 || clock-load_received_ > std::chrono::milliseconds(50)) return;
-            for (int i=0; i<4; ++i) {
-                load_[i] = forces_->data[i];
-                if (!std::isfinite(load_[i]) || load_[i] < 0.) return;
-            }
-        }
     }
     const auto age = (now-rclcpp::Time(odom->header.stamp)).seconds();
     if (age < -.02 || age > .1 || odom->header.frame_id != (sim_ ? "odom" : "stones_start")) return;
@@ -128,40 +119,9 @@ void DogW1Stones::Read(RL& rl, const rclcpp::Time& now)
         int j = joints_[i];
         d->qpos[m->jnt_qposadr[j]] = motor.q[i];
         d->qvel[m->jnt_dofadr[j]] = motor.dq[i];
-        d->qfrc_applied[m->jnt_dofadr[j]] = sim_ ? motor.tau_est[i] : 0.;
     }
     mj_forward(m,d);
-    if (sim_) {
-        std::fill_n(load_,4,0.);
-        for (int j=0; j<d->ncon; ++j) {
-            const auto& c = d->contact[j];
-            if (c.geom[0]<0 || c.geom[1]<0) continue;
-            double f[6];
-            mj_contactForce(m,d,j,f);
-            double z = f[0]*c.frame[2]+f[1]*c.frame[5]+f[2]*c.frame[8];
-            for (int i=0; i<4; ++i) {
-                if (m->geom_bodyid[c.geom[0]]==feet_[i]) load_[i] -= z;
-                if (m->geom_bodyid[c.geom[1]]==feet_[i]) load_[i] += z;
-            }
-        }
-    }
-    auto& g = rl.stones_grid;
-    constexpr int cells=96*64;
-    if (!grid) return;
-    // 实机由外部建图/雷达端发布 StonesElevation，仿真由 MuJoCo 插件发布同一消息。
-    double t = (now-rclcpp::Time(grid->header.stamp)).seconds();
-    if (t<-.02 || t>.30 || grid->header.frame_id!="base_yaw_forward_left_up" ||
-        grid->height!=96 || grid->width!=64 || std::abs(grid->resolution-.025f)>1e-4f ||
-        grid->height_from_base.size()!=cells || grid->valid.size()!=cells ||
-        grid->confidence.size()!=cells || grid->edge_score.size()!=cells) return;
-    for (int i=0; i<cells; ++i) {
-        const float v[4] = {grid->height_from_base[i], grid->valid[i],
-                            grid->confidence[i], grid->edge_score[i]};
-        if ((v[1]!=0 && v[1]!=1) || !(v[2]>=0 && v[2]<=1) || !(std::abs(v[3])<=1) ||
-            (v[1] && !std::isfinite(v[0]))) return;
-        for (int k=0; k<4; ++k) g[k*cells+i] = k==0 && !v[1] ? 0 : v[k];
-    }
-    rl.stones_ready = std::any_of(g.begin()+cells,g.begin()+2*cells,[](float v){return v>.5f;});
+    rl.stones_ready = true;
 }
 
 void DogW1Stones::Run(RL& rl)
@@ -175,10 +135,9 @@ void DogW1Stones::Run(RL& rl)
     double yaw=std::atan2(rotation(1,0),rotation(0,0));
     V gravity=-rotation.row(2).transpose();
     if (!rl.episode_length_buf) {
-        step_=stable_=settled_=stalled_=0;
-        active_=air_=parked_=false;
-        start_=std::clamp(base.x(),0.,.30);
-        travel_=start_-.22*speed;
+        step_=settled_=stalled_=0;
+        active_=parked_=false;
+        travel_=-.22*speed;
         rl.history_obs.clear();
         rl.obs.actions.assign(16,0.f);
         rl.stones_target.assign(8,0.f);
@@ -205,38 +164,41 @@ void DogW1Stones::Run(RL& rl)
         feet[i]=Eigen::Map<V>(d->xpos+3*feet_[i])-V(2.98,1.9,0.);
         rel[i]=feet[i]-base;
     }
-    // 50 Hz 维护单步指令和本体历史。支撑判定按 FL、FR、RL、RR 排列。
+    // 50 Hz 维护单步指令和本体历史。步序只按参考里程与固定 12 帧等待推进。
     bool infer=(rl.episode_length_buf++ % 4 == 0);
-    if (active_ && load_[order[step_]/4]<=2.) air_=true;
     if (infer) {
+        // 起台中心为水平原点，z 从地面量起。定位与落点共用同一帧机身姿态。
+        rl.stones_map_pose={float(base.x()),float(base.y()),float(base.z()),float(cos(yaw)),float(sin(yaw))};
         auto& target=rl.stones_target;
         std::fill(target.begin(),target.end(),0.f);
-        bool all=std::all_of(load_,load_+4,[](double f){return f>2.;});
-        settled_=all ? std::min(settled_+1,3) : 0;
-        if (step_<16) {
+        if (active_ && step_<16) {
+            const auto& k=knots[order[step_]/4][order[step_]%4];
+            if (travel_>=k.end-.001) {
+                if (++settled_>=12) {
+                    ++step_;
+                    active_=false;
+                    settled_=0;
+                }
+            } else settled_=0;
+        } else settled_=0;
+        if (!active_ && step_<16) {
+            const auto& k=knots[order[step_]/4][order[step_]%4];
+            if (base.x()>=k.begin-.14) active_=true;
+        }
+        if (active_ && step_<16) {
             int leg=order[step_]/4, n=order[step_]%4;
             const auto& k=knots[leg][n];
-            bool on_goal=n==3 ? (feet[leg].x()>2.53 && feet[leg].x()<3.67 && std::abs(feet[leg].y())<.57)
-                               : std::abs(feet[leg].x()-k.to)<.08;
-            stable_=(active_ && air_ && on_goal && travel_>=k.end-.001 && load_[leg]>2.) ? stable_+1 : 0;
-            if (stable_>=3) {
-                ++step_;
-                active_=air_=false;
-                stable_=0;
-                settled_=std::min(settled_,2);
-            } else {
-                if (!active_ && base.x()>=k.begin-.14 && settled_>=3) active_=true;
-                if (active_) {
-                    double dx=k.to-base.x(), dy=side[leg]*.20-base.y();
-                    target[leg]=target[7]=1.f;
-                    target[4]=cos(yaw)*dx+sin(yaw)*dy;
-                    target[5]=cos(yaw)*dy-sin(yaw)*dx;
-                    target[6]=.20-base.z();
-                }
-            }
+            double dx=k.to-base.x(), dy=side[leg]*.20-base.y();
+            target[leg]=target[7]=1.f;
+            target[4]=cos(yaw)*dx+sin(yaw)*dy;
+            target[5]=cos(yaw)*dy-sin(yaw)*dx;
+            target[6]=.20-base.z();
         }
-        double vx=step_>=15 ? std::clamp((2.95-base.x())*.9,.08,speed) : speed;
-        if (step_==16 && base.x()>=2.8) vx=0.;
+        double vx=base.x()>2.95 ? 0. : speed;
+        if (step_>=15) {
+            vx=std::min(vx,std::max((2.95-base.x())*.9,.08));
+            if (step_>=16 && base.x()>=2.8) vx=0.;
+        }
         rl.obs.commands={float(vx),0.f,0.f};
         rl.obs.ang_vel=state.imu.gyroscope;
         rl.obs.base_quat=state.imu.quaternion;
@@ -245,23 +207,23 @@ void DogW1Stones::Run(RL& rl)
         rl.obs.actions=rl.Forward();
     }
 
-    // 200 Hz 按里程跟踪四轮，未发令不得起摆，未落稳不得跳步。
+    // 200 Hz 按参考里程跟踪四轮，未发令不得起摆，未落稳不得跳步。
     double limit=3.55;
     if (step_<16) {
         const auto& k=knots[order[step_]/4][order[step_]%4];
         limit=active_ ? k.end : k.begin;
     }
-    double x=braking(std::max(start_,travel_));
+    double x=braking(std::max(0.,travel_));
     double next=std::min(travel_+speed*dt,limit);
     stalled_=(next==travel_) ? stalled_+1 : 0;
     travel_=next;
-    double ahead=braking(std::max(start_,travel_));
+    double ahead=braking(std::max(0.,travel_));
     rl.stones_progress=x;
     double sx=0., sy=0.;
     for (int i=2; i<4; ++i) for (int j=0; j<4; ++j) {
         double w=std::max(0.,1.-std::abs(x-knots[i][j].begin-.02)/.19);
         sx+=.05*w;
-        sy+=side[i]*((i==2 && j==3) ? .085 : .05)*w;
+        sy+=side[i]*(lateral_shift + (i==2 && j==3 ? exit_shift : 0.))*w;
     }
     for (int i=0; i<2; ++i) {
         double w=std::max(0.,1.-std::abs(x-knots[i][0].begin-.03)/.12);
@@ -286,8 +248,8 @@ void DogW1Stones::Run(RL& rl)
     for (int i=0; i<4; ++i) weighted.row(i)*=std::max(.001,1.-5*lift[i]);
     V wrench(171.,std::clamp(2.*d->qvel[4],-15.,15.),std::clamp(-10.*gravity.y(),-15.,15.));
     load=weighted*(balance*weighted+.001*M::Identity()).ldlt().solve(wrench);
-    const bool landing=active_ && stable_==0 && x>=knots[order[step_]/4][order[step_]%4].end-.001;
-    const double preload=23.+(active_ && order[step_]/4<2 ? 5. : 0.);
+    const bool landing=active_ && step_<16 && x>=knots[order[step_]/4][order[step_]%4].end-.001;
+    const double preload=28.+(active_ && order[step_]/4<2 ? 5. : 0.);
     double omega[4];
     bool stance[4];
     for (int i=0; i<4; ++i) {
@@ -299,7 +261,7 @@ void DogW1Stones::Run(RL& rl)
         if (lift[i]==0.) {
             if (i<2 && x>=.32)
                 load[i]+=std::clamp((h-.002)/.004,0.,1.)*std::clamp(1000*(h-.003+.006*vel[5]),0.,35.);
-            load[i]+=std::clamp(1000*(h-.001)+12*vel[5],0.,45.);
+            load[i]+=std::clamp(1000*(h-.001)+contact_d*vel[5],0.,45.);
         }
         stance[i]=(lift[i]==0. && lift.maxCoeff()>0.) || (landing && order[step_]/4!=i);
         if (stance[i]) {
@@ -307,14 +269,13 @@ void DogW1Stones::Run(RL& rl)
             spare[i]=std::max(0.,load[i]-force[i].z()-preload);
         }
     }
-    load+=deficit-.78*deficit.sum()*spare/std::max(10.,spare.sum());
+    load+=deficit-support_share*deficit.sum()*spare/std::max(10.,spare.sum());
     out.kp=kp_;
     out.kd=kd_;
     std::fill(out.dq.begin(),out.dq.end(),0.f);
     std::fill(out.tau.begin(),out.tau.end(),0.f);
     parked_=travel_>3.52;
     for (int i=0; i<4; ++i) {
-        if (stance[i]) load[i]+=.5*std::clamp(18.-load_[i],0.,40.);
         double jac[3*22];
         mj_jacBody(m,d,jac,nullptr,feet_[i]);
         // 训练动作次序为 FR、FL、RR、RL。雅可比转置映射轮端力，无关节位置逆解。

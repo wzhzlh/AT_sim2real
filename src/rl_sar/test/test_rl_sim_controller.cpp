@@ -284,33 +284,18 @@ TEST(DogW1HardwareTest, MapsLegsAndWheelsInBothDirections)
     EXPECT_THROW(dog_w1_hardware::Write(command,mapping,30),std::runtime_error);
 }
 
-TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
+TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
 {
-    // 不打开串口。给实机路径注入定位、四轮载荷、四通道图和静止姿态。
+    // 不打开串口。给实机路径注入定位和静止姿态，不需要外部轮载或高程图。
     auto node=controller.get_node();
     DogW1Stones stones;
     stones.Subscribe(node,controller,false);
     controller.config_name="stones";
-    controller.InitRL("dog_w1/stones");
-    controller.rl_init_done=true;
     controller.robot_state.motor_state.q=controller.params.Get<std::vector<float>>("default_dof_pos");
     controller.robot_state.imu.quaternion={1,0,0,0};
     auto qos=rclcpp::SensorDataQoS().keep_last(1);
-    using Grid=robot_msgs::msg::StonesElevation;
-    using Loads=std_msgs::msg::Float32MultiArray;
     using Odom=nav_msgs::msg::Odometry;
-    auto map=rclcpp::create_publisher<Grid>(*node,"/dog_w1/stones_elevation",qos);
     auto pose=rclcpp::create_publisher<Odom>(*node,"/dog_w1/stones_odom",qos);
-    auto force=rclcpp::create_publisher<Loads>(*node,"/dog_w1/wheel_loads",qos);
-    Grid g;
-    g.header.frame_id="base_yaw_forward_left_up";
-    g.height=96; g.width=64; g.resolution=0.025f;
-    g.height_from_base.assign(96*64,-.246f);
-    g.valid.assign(96*64,1.f);
-    g.confidence.assign(96*64,1.f);
-    g.edge_score.assign(96*64,1.f);
-    Loads f;
-    f.data={42,42,42,42};
     Odom odom;
     odom.header.frame_id="stones_start";
     odom.pose.pose.position.x=.25;
@@ -319,18 +304,32 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     stones.Read(controller,node->now());
     EXPECT_FALSE(controller.stones_ready);
     auto refresh=[&]() {
-        g.header.stamp=odom.header.stamp=node->now();
-        pose->publish(odom); map->publish(g); force->publish(f);
+        odom.header.stamp=node->now();
+        pose->publish(odom);
         rclcpp::sleep_for(std::chrono::milliseconds(3));
         rclcpp::spin_some(node->get_node_base_interface());
         stones.Read(controller,node->now());
     };
     for (int i=0;i<40 && !controller.stones_ready;i++) refresh();
     ASSERT_TRUE(controller.stones_ready);
+    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
+    controller.StateController(&controller.robot_state,&controller.robot_command);
+    ASSERT_TRUE(controller.rl_init_done);
     controller.control.x=.3;
     stones.Run(controller);
     ASSERT_EQ(controller.history_obs.size(),354u);
     ASSERT_EQ(controller.obs.actions.size(),16u);
+    ASSERT_EQ(controller.stones_map_pose.size(),5u);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[0],.25f);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[1],0.f);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[2],.446f);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[3],1.f);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[4],0.f);
+    EXPECT_FLOAT_EQ(controller.stones_target[0],1.f);
+    EXPECT_FLOAT_EQ(controller.stones_target[7],1.f);
+    EXPECT_NEAR(controller.stones_target[4],.49f,1e-5);
+    EXPECT_NEAR(controller.stones_target[5],.20f,1e-5);
+    EXPECT_NEAR(controller.stones_target[6],-.246f,1e-6);
     auto first=controller.history_obs;
     for (int i=0;i<3;++i) stones.Run(controller);
     EXPECT_EQ(controller.history_obs,first);
@@ -338,24 +337,55 @@ TEST_F(DogW1ControllerTest, ResidualFourInputsAndContactGate)
     EXPECT_FLOAT_EQ(controller.stones_target[0],1.f);
     EXPECT_FLOAT_EQ(controller.stones_target[7],1.f);
     EXPECT_NEAR(controller.stones_target[4],.49f,1e-5);
-    EXPECT_NEAR(controller.stones_progress,.44f,1e-4);
+    EXPECT_NEAR(controller.stones_progress,-.22*.26+193*.26*.005,1e-3);
     for (auto w:controller.robot_command.motor_command.dq) EXPECT_LE(std::abs(w),12.f);
+    for (int i=0;i<354;i+=59) {
+        EXPECT_FLOAT_EQ(controller.history_obs[i],0.f);
+        EXPECT_FLOAT_EQ(controller.history_obs[i+1],1.f);
+        EXPECT_FLOAT_EQ(controller.history_obs[i+8],.26f);
+    }
+    odom.pose.pose.position.y=.02;
+    odom.pose.pose.orientation.w=std::cos(.05);
+    odom.pose.pose.orientation.z=std::sin(.05);
+    refresh();
+    ASSERT_TRUE(controller.stones_ready);
+    for (int i=0;i<4;++i) stones.Run(controller);
+    EXPECT_FLOAT_EQ(controller.stones_map_pose[1],.02f);
+    EXPECT_NEAR(controller.stones_map_pose[3],std::cos(.1),1e-6);
+    EXPECT_NEAR(controller.stones_map_pose[4],std::sin(.1),1e-6);
+    EXPECT_NEAR(controller.stones_target[4],.49*std::cos(.1)+.18*std::sin(.1),1e-6);
+    EXPECT_NEAR(controller.stones_target[5],.18*std::cos(.1)-.49*std::sin(.1),1e-6);
+    EXPECT_NEAR(controller.stones_target[6],-.246,1e-6);
     controller.control.x=0;
     stones.Run(controller);
     for (auto w:controller.robot_command.motor_command.dq) EXPECT_EQ(w,0.f);
-    f.data[0]=NAN;
+    odom.header.frame_id="odom";
     refresh();
     EXPECT_FALSE(controller.stones_ready);
-    g.height_from_base[0]=NAN;
-    f.data[0]=42;
+    odom.header.frame_id="stones_start";
+    odom.pose.pose.position.x=NAN;
     refresh();
     EXPECT_FALSE(controller.stones_ready);
-    g.height_from_base[0]=-.246f;
-    g.resolution=0.05f;
+    odom.pose.pose.position.x=.25;
     refresh();
+    ASSERT_TRUE(controller.stones_ready);
+    controller.control.x=.3;
+    stones.Run(controller);
+    auto& dq=controller.robot_command.motor_command.dq;
+    ASSERT_TRUE(std::any_of(dq.begin()+12,dq.end(),[](float v){return std::abs(v)>.01f;}));
+    // 固定机身里程到落地后等待 12 个 50 Hz 帧才换步，不读取接触力。
+    bool advanced=false;
+    for (int i=0;i<400 && !advanced;++i) {
+        stones.Run(controller);
+        advanced=std::all_of(controller.stones_target.begin(),controller.stones_target.end(),
+                             [](float v){return v==0.f;});
+    }
+    EXPECT_TRUE(advanced);
+    stones.Read(controller,node->now()+rclcpp::Duration::from_seconds(.11));
     EXPECT_FALSE(controller.stones_ready);
-    g.resolution=0.025f;
-    g.edge_score.pop_back();
-    refresh();
-    EXPECT_FALSE(controller.stones_ready);
+    controller.StateController(&controller.robot_state,&controller.robot_command);
+    EXPECT_FALSE(controller.rl_init_done);
+    for (auto w:dq) EXPECT_EQ(w,0.f);
+    controller.StateController(&controller.robot_state,&controller.robot_command);
+    EXPECT_EQ(controller.fsm.current_state_->GetStateName(),"RLFSMStateGetUp");
 }

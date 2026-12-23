@@ -1,0 +1,926 @@
+{
+  "num_actor_obs": 354,
+  "num_one_step_obs": 59,
+  "history_length": 6,
+  "num_actions": 16,
+  "estimator_vel_slice": [
+    0,
+    3
+  ],
+  "estimator_target_slices": [
+    [
+      3,
+      6
+    ],
+    [
+      6,
+      9
+    ],
+    [
+      12,
+      28
+    ],
+    [
+      28,
+      44
+    ],
+    [
+      44,
+      60
+    ],
+    [
+      0,
+      3
+    ]
+  ],
+  "actor_current_frame": "last",
+  "history_layout": "time_major_oldest_to_current",
+  "terrain_scan": {
+    "source": "critic_observations",
+    "slice": [
+      62,
+      67
+    ],
+    "latent_dim": 154,
+    "stone_centers_shape": [
+      6,
+      3
+    ],
+    "foot_plan_dim": 8,
+    "exported_inputs": [
+      "obs_history",
+      "map_pose",
+      "single_target"
+    ],
+    "full_elevation_shape": [
+      86,
+      24
+    ],
+    "embedded_constants": [
+      "full_elevation",
+      "stone_centers"
+    ]
+  },
+  "actor_obs_dim": 354,
+  "critic_obs_dim": 75,
+  "one_step_obs_dim": 59,
+  "history_indices_latest_to_oldest": [
+    5,
+    4,
+    3,
+    2,
+    1,
+    0
+  ],
+  "history_order": "oldest_to_latest",
+  "policy_term_names": [
+    "phase",
+    "base_ang_vel",
+    "projected_gravity",
+    "velocity_commands",
+    "joint_pos",
+    "joint_vel",
+    "actions"
+  ],
+  "policy_terms": [
+    {
+      "name": "phase",
+      "dim": 2,
+      "start": 0,
+      "stop": 2
+    },
+    {
+      "name": "base_ang_vel",
+      "dim": 3,
+      "start": 2,
+      "stop": 5
+    },
+    {
+      "name": "projected_gravity",
+      "dim": 3,
+      "start": 5,
+      "stop": 8
+    },
+    {
+      "name": "velocity_commands",
+      "dim": 3,
+      "start": 8,
+      "stop": 11
+    },
+    {
+      "name": "joint_pos",
+      "dim": 16,
+      "start": 11,
+      "stop": 27
+    },
+    {
+      "name": "joint_vel",
+      "dim": 16,
+      "start": 27,
+      "stop": 43
+    },
+    {
+      "name": "actions",
+      "dim": 16,
+      "start": 43,
+      "stop": 59
+    }
+  ],
+  "critic_terms": [
+    {
+      "name": "base_lin_vel",
+      "start": 0,
+      "stop": 3,
+      "dim": 3
+    },
+    {
+      "name": "base_ang_vel",
+      "start": 3,
+      "stop": 6,
+      "dim": 3
+    },
+    {
+      "name": "projected_gravity",
+      "start": 6,
+      "stop": 9,
+      "dim": 3
+    },
+    {
+      "name": "velocity_commands",
+      "start": 9,
+      "stop": 12,
+      "dim": 3
+    },
+    {
+      "name": "joint_pos",
+      "start": 12,
+      "stop": 28,
+      "dim": 16
+    },
+    {
+      "name": "joint_vel",
+      "start": 28,
+      "stop": 44,
+      "dim": 16
+    },
+    {
+      "name": "actions",
+      "start": 44,
+      "stop": 60,
+      "dim": 16
+    },
+    {
+      "name": "phase",
+      "start": 60,
+      "stop": 62,
+      "dim": 2
+    },
+    {
+      "name": "map_pose",
+      "start": 62,
+      "stop": 67,
+      "dim": 5
+    },
+    {
+      "name": "single_target",
+      "start": 67,
+      "stop": 75,
+      "dim": 8
+    }
+  ],
+  "critic_term_names": [
+    "base_lin_vel",
+    "base_ang_vel",
+    "projected_gravity",
+    "velocity_commands",
+    "joint_pos",
+    "joint_vel",
+    "actions",
+    "phase",
+    "map_pose",
+    "single_target"
+  ],
+  "default_estimator_vel_slice": [
+    0,
+    3
+  ],
+  "default_estimator_target_slices": [
+    [
+      3,
+      6
+    ],
+    [
+      6,
+      9
+    ],
+    [
+      12,
+      28
+    ],
+    [
+      28,
+      44
+    ],
+    [
+      44,
+      60
+    ],
+    [
+      0,
+      3
+    ]
+  ],
+  "teacher_target_terms": [
+    "base_ang_vel",
+    "projected_gravity",
+    "joint_pos",
+    "joint_vel",
+    "actions",
+    "base_lin_vel"
+  ],
+  "observation_contract": {
+    "groups": {
+      "policy": [
+        {
+          "name": "phase",
+          "dim": 12,
+          "scale": 1.0,
+          "clip": [
+            -1.0,
+            1.0
+          ],
+          "noise": null,
+          "params": {
+            "command_name": "base_velocity",
+            "cycle_time": 0.5,
+            "stop_cycle_time": 0.5,
+            "stop_duration": 0.5,
+            "translation_threshold": 0.05,
+            "yaw_threshold": 0.05
+          },
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.phase_observations.DogW1Phase",
+          "modifiers": null
+        },
+        {
+          "name": "base_ang_vel",
+          "dim": 18,
+          "scale": 0.25,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.base_ang_vel",
+          "modifiers": null
+        },
+        {
+          "name": "projected_gravity",
+          "dim": 18,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.projected_gravity",
+          "modifiers": null
+        },
+        {
+          "name": "velocity_commands",
+          "dim": 18,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "command_name": "base_velocity"
+          },
+          "func": "isaaclab.envs.mdp.observations.generated_commands",
+          "modifiers": null
+        },
+        {
+          "name": "joint_pos",
+          "dim": 96,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_hip_joint",
+                  "FR_thigh_joint",
+                  "FR_calf_joint",
+                  "FL_hip_joint",
+                  "FL_thigh_joint",
+                  "FL_calf_joint",
+                  "RR_hip_joint",
+                  "RR_thigh_joint",
+                  "RR_calf_joint",
+                  "RL_hip_joint",
+                  "RL_thigh_joint",
+                  "RL_calf_joint",
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  1,
+                  5,
+                  9,
+                  0,
+                  4,
+                  8,
+                  3,
+                  7,
+                  11,
+                  2,
+                  6,
+                  10,
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            },
+            "wheel_asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            }
+          },
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.observations.joint_pos_rel_without_wheel",
+          "modifiers": null
+        },
+        {
+          "name": "joint_vel",
+          "dim": 96,
+          "scale": 0.05000000074505806,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_hip_joint",
+                  "FR_thigh_joint",
+                  "FR_calf_joint",
+                  "FL_hip_joint",
+                  "FL_thigh_joint",
+                  "FL_calf_joint",
+                  "RR_hip_joint",
+                  "RR_thigh_joint",
+                  "RR_calf_joint",
+                  "RL_hip_joint",
+                  "RL_thigh_joint",
+                  "RL_calf_joint",
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  1,
+                  5,
+                  9,
+                  0,
+                  4,
+                  8,
+                  3,
+                  7,
+                  11,
+                  2,
+                  6,
+                  10,
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            }
+          },
+          "func": "isaaclab.envs.mdp.observations.joint_vel_rel",
+          "modifiers": null
+        },
+        {
+          "name": "actions",
+          "dim": 96,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.last_action",
+          "modifiers": null
+        }
+      ],
+      "critic": [
+        {
+          "name": "base_lin_vel",
+          "dim": 3,
+          "scale": 2.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.base_lin_vel",
+          "modifiers": null
+        },
+        {
+          "name": "base_ang_vel",
+          "dim": 3,
+          "scale": 0.25,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.base_ang_vel",
+          "modifiers": null
+        },
+        {
+          "name": "projected_gravity",
+          "dim": 3,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.projected_gravity",
+          "modifiers": null
+        },
+        {
+          "name": "velocity_commands",
+          "dim": 3,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "command_name": "base_velocity"
+          },
+          "func": "isaaclab.envs.mdp.observations.generated_commands",
+          "modifiers": null
+        },
+        {
+          "name": "joint_pos",
+          "dim": 16,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_hip_joint",
+                  "FR_thigh_joint",
+                  "FR_calf_joint",
+                  "FL_hip_joint",
+                  "FL_thigh_joint",
+                  "FL_calf_joint",
+                  "RR_hip_joint",
+                  "RR_thigh_joint",
+                  "RR_calf_joint",
+                  "RL_hip_joint",
+                  "RL_thigh_joint",
+                  "RL_calf_joint",
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  1,
+                  5,
+                  9,
+                  0,
+                  4,
+                  8,
+                  3,
+                  7,
+                  11,
+                  2,
+                  6,
+                  10,
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            },
+            "wheel_asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            }
+          },
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.observations.joint_pos_rel_without_wheel",
+          "modifiers": null
+        },
+        {
+          "name": "joint_vel",
+          "dim": 16,
+          "scale": 0.05000000074505806,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {
+            "asset_cfg": {
+              "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
+              "fields": {
+                "name": "robot",
+                "joint_names": [
+                  "FR_hip_joint",
+                  "FR_thigh_joint",
+                  "FR_calf_joint",
+                  "FL_hip_joint",
+                  "FL_thigh_joint",
+                  "FL_calf_joint",
+                  "RR_hip_joint",
+                  "RR_thigh_joint",
+                  "RR_calf_joint",
+                  "RL_hip_joint",
+                  "RL_thigh_joint",
+                  "RL_calf_joint",
+                  "FR_foot_joint",
+                  "FL_foot_joint",
+                  "RR_foot_joint",
+                  "RL_foot_joint"
+                ],
+                "joint_ids": [
+                  1,
+                  5,
+                  9,
+                  0,
+                  4,
+                  8,
+                  3,
+                  7,
+                  11,
+                  2,
+                  6,
+                  10,
+                  13,
+                  12,
+                  15,
+                  14
+                ],
+                "fixed_tendon_names": null,
+                "fixed_tendon_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "body_names": null,
+                "body_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "object_collection_names": null,
+                "object_collection_ids": {
+                  "start": null,
+                  "stop": null,
+                  "step": null
+                },
+                "preserve_order": true
+              }
+            }
+          },
+          "func": "isaaclab.envs.mdp.observations.joint_vel_rel",
+          "modifiers": null
+        },
+        {
+          "name": "actions",
+          "dim": 16,
+          "scale": 1.0,
+          "clip": [
+            -100.0,
+            100.0
+          ],
+          "noise": null,
+          "params": {},
+          "func": "isaaclab.envs.mdp.observations.last_action",
+          "modifiers": null
+        },
+        {
+          "name": "phase",
+          "dim": 2,
+          "scale": 1.0,
+          "clip": [
+            -1.0,
+            1.0
+          ],
+          "noise": null,
+          "params": {
+            "command_name": "base_velocity",
+            "cycle_time": 0.5,
+            "stop_cycle_time": 0.5,
+            "stop_duration": 0.5,
+            "translation_threshold": 0.05,
+            "yaw_threshold": 0.05
+          },
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.phase_observations.DogW1Phase",
+          "modifiers": null
+        },
+        {
+          "name": "map_pose",
+          "dim": 5,
+          "scale": null,
+          "clip": null,
+          "noise": null,
+          "params": {},
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.stones_fixed.map_pose",
+          "modifiers": null
+        },
+        {
+          "name": "single_target",
+          "dim": 8,
+          "scale": null,
+          "clip": null,
+          "noise": null,
+          "params": {},
+          "func": "robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.dog_w1.stones_ppo.single_target",
+          "modifiers": null
+        }
+      ]
+    },
+    "history_length": 6,
+    "history_layout": "time_major_oldest_to_current",
+    "policy_corruption": false,
+    "critic_corruption": false,
+    "teacher_target_terms": [
+      "base_ang_vel",
+      "projected_gravity",
+      "joint_pos",
+      "joint_vel",
+      "actions",
+      "base_lin_vel"
+    ],
+    "teacher_target_slices": [
+      [
+        3,
+        6
+      ],
+      [
+        6,
+        9
+      ],
+      [
+        12,
+        28
+      ],
+      [
+        28,
+        44
+      ],
+      [
+        44,
+        60
+      ],
+      [
+        0,
+        3
+      ]
+    ],
+    "velocity_slice": [
+      0,
+      3
+    ],
+    "format_version": 2
+  },
+  "gait_cycle_time": 0.5,
+  "elevation_contract": {
+    "frame": "start_platform_center_xy_floor_z_forward_left_up",
+    "cell_size_m": 0.05,
+    "full_shape_xy": [
+      86,
+      24
+    ],
+    "full_min_xy_m": [
+      -0.6,
+      -0.6
+    ],
+    "fixed_tops_m": [
+      [
+        0.8,
+        0.2,
+        0.2
+      ],
+      [
+        1.1,
+        -0.2,
+        0.2
+      ],
+      [
+        1.4,
+        0.2,
+        0.2
+      ],
+      [
+        1.7,
+        -0.2,
+        0.2
+      ],
+      [
+        2.0,
+        0.2,
+        0.2
+      ],
+      [
+        2.3,
+        -0.2,
+        0.2
+      ]
+    ],
+    "map_pose": [
+      "base_x_m",
+      "base_y_m",
+      "base_z_m",
+      "cos_yaw",
+      "sin_yaw"
+    ],
+    "flat_pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "target_frame": "base_yaw_forward_left_up",
+    "target": [
+      "FL",
+      "FR",
+      "RL",
+      "RR",
+      "x",
+      "y",
+      "z",
+      "valid"
+    ]
+  },
+  "at_robot_lab_term_mapping": {
+    "phase": "phase",
+    "base_ang_vel": "ang_vel",
+    "projected_gravity": "gravity_vec",
+    "velocity_commands": "commands",
+    "joint_pos": "dof_pos",
+    "joint_vel": "dof_vel",
+    "actions": "actions"
+  }
+}

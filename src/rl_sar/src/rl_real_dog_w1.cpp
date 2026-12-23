@@ -27,7 +27,13 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
     const auto factory = FSMManager::GetInstance().CreateFSM(robot_name, this);
     if (!factory) throw std::runtime_error("Missing dog_w1 FSM");
     fsm = *factory;
-    // Validate the deployed 354->16 model before opening any hardware.
+    // 打开驱动前检查所启用的模型，完成后恢复默认行走策略。
+    if (direct_stones) {
+        stones_.Subscribe(node_, *this, false);
+        config_name = "stones";
+        InitRL("dog_w1/stones");
+        config_name.clear();
+    }
     InitRL("dog_w1/robot_lab");
     rl_init_done = false;
     if (imu_source == "serial") imu_driver_ = std::make_unique<IMUDriver>();
@@ -36,7 +42,6 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         std::cerr << "dog_w1 motor error: " << error << std::endl;
         rclcpp::shutdown();
     });
-    if (direct_stones) stones_.Subscribe(node_, *this, false);
     history_pub_ = node_->create_publisher<std_msgs::msg::Float32MultiArray>(
         "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
     remote_sub_ = node_->create_subscription<robot_msgs::msg::Cmd>("robot_move_cmd", 1,
@@ -151,7 +156,10 @@ void RLRealDogW1::Tick()
                 control.setVel(0,0,0);
             }
         }
-        if (direct_stones) stones_.Read(*this, node_->now());
+        if (direct_stones) {
+            if (state_ready_) stones_.Read(*this, node_->now());
+            else stones_ready = false;
+        }
         StateController(&robot_state, &robot_command);
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
         control.current_gamepad = Input::Gamepad::None;

@@ -376,11 +376,10 @@ void RL::ValidateJointMapping() const
 std::vector<float> RL::ForwardHistory(const std::vector<float>& history) const
 {
     if (robot_name == "dog_w1" && config_name == "stones") {
-        if (history.size() != 354 || stones_grid.size() != 24576 || stones_centers.size() != 18 ||
-            stones_target.size() != 8)
+        if (history.size() != 354 || stones_map_pose.size() != 5 || stones_target.size() != 8)
             throw std::runtime_error("梅花桩残差策略输入尺寸错误");
-        auto actions = model->forward({history, stones_grid, stones_centers, stones_target},
-                                      {{1,354}, {1,4,96,64}, {1,6,3}, {1,8}});
+        auto actions = model->forward({history, stones_map_pose, stones_target},
+                                      {{1,354}, {1,5}, {1,8}});
         if (actions.size() != 16 || !std::all_of(actions.begin(), actions.end(), [](float v){return std::isfinite(v);}))
             throw std::runtime_error("梅花桩残差策略输出异常");
         return actions;
@@ -445,7 +444,8 @@ void RL::ConfigureGaitClock()
 
 void RL::UpdateGaitClock()
 {
-    if (robot_name == "dog_w1" && config_name == "stones" && (episode_length_buf - 1) % 4 != 0) return;
+    // 六桩训练设置 phase_only_when_stepping，直行和停车的相位均保持初值 [0, 1]。
+    if (robot_name == "dog_w1" && config_name == "stones") return;
     if (!this->gait_clock.Enabled())
     {
         return;

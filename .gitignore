@@ -30,6 +30,7 @@ MUJOCO_LOG.TXT
 # Data
 .cache
 *.json
+!/policy/dog_w1/stones/policy_metadata.json
 
 # temp
 *.zip

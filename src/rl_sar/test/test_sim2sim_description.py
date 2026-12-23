@@ -1,6 +1,7 @@
 """Check generated ros2_control descriptions against the repository's actual MJCF models."""
 import ctypes
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
@@ -37,6 +38,18 @@ class DescriptionTest(unittest.TestCase):
                 self.assertEqual(control.find("hardware/param[@name='linear_acceleration_mjcf_suffix']").text, "_acc")
                 if robot == "dog_w1":
                     mjcf = ET.parse(directory / "mjcf/dog_w1.xml").getroot()
+                    # 固定地图已嵌入模型，两个场景的桩顶必须与导出坐标一致。
+                    meta = json.loads((ROOT / "policy/dog_w1/stones/policy_metadata.json").read_text())
+                    for scene in ("scene", "scene_stones"):
+                        layout = ET.parse(directory / "mjcf" / (scene + ".xml")).find(".//body[@name='plum_piles']")
+                        self.assertEqual(list(map(float, layout.get("pos").split())), [2.98, 1.9, 0.])
+                        tops = []
+                        for geom in layout.findall("geom")[1:-1]:
+                            x, y, z = map(float, geom.get("pos").split())
+                            size = list(map(float, geom.get("size").split()))
+                            self.assertEqual(size, [.1, .1, .1])
+                            tops.append([x, y, z + size[2]])
+                        self.assertEqual(tops, meta["elevation_contract"]["fixed_tops_m"])
                     site = mjcf.find(".//body[@name='base']/site[@name='mid360']")
                     self.assertEqual(site.get("pos"), "0.15 0 0.20")
                     self.assertEqual(site.get("quat"), "0 1 0 0")

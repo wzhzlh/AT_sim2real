@@ -6,47 +6,60 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --packages-select rl_sar dog_w1_description mujoco_ros2_control_plugins mujoco_ros2_control
+colcon build --symlink-install --packages-up-to rl_sar dog_w1_description
 source install/setup.bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene
 ```
 
-### 六桩残差策略复测
+## 固定六桩残差策略（Residual）
 
-默认综合场地 `scene` 已采用与 `scene_stones` 相同的六桩布局，按键 5 固定加载 `policy/dog_w1/stones_residual` 的固定六桩残差策略。如需单独测试六桩，可改用以下命令。
+综合场地 `scene` 和独立场地 `scene_stones` 使用相同的六桩布局。启动时只修改临时模型副本，把机身出生点设为 `2.98 1.9 0.55`。单独复测六桩可运行
 
 ```bash
 ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene_stones
 ```
 
-残差模式只在本机临时目录生成一份 MJCF 副本，把机身出生点改到起点平台中心 `2.98 1.9 0.55`，原场景文件不变；实机的起台位置检查仍然保留。
+按 `0` 起立，站稳后按 `5`，确认加载 `policy/dog_w1/stones/policy.pt` 后按 `W`。控制器只在 `x > 0.05`、`|y| < 0.1`、`|yaw| < 0.1` 时推进里程。空格清零轮速并暂停，悬腿时暂停可能失稳。按 `0` 退出策略回站立。
 
-按 `0` 起立，站稳后按 `5`，待高程图、起台定位和轮载均有效后再按 `W` 或给大于 0.05 m/s 的纯前进指令。残差模式只接受 `x>0.05` 且 `|y|<0.1`、`|yaw|<0.1` 的直行指令，其他指令下轮速目标为零且不推进里程。空格暂停并清零轮速目标，按 `0` 回到站立。悬腿时暂停无法保证平衡。
+模型和元数据取自 `AT_robot_lab/logs/rsl_rl/atdog_dog_w1_stones_ppo/2026-12-22_17-57-05_fixed_residual/exported/`，对应 `model_2400.pt`。TorchScript 内置 86 × 24 静态高程图和六个桩心，栅格分辨率为 0.05 m。两端共用以下输入顺序。
 
-残差策略输入为 `[1,354]` 六帧本体历史、`[1,4,96,64]` 基座航向系局部高程图（四通道为相对机身高度、有效位、置信度、边缘分，由内置 MID-360 插件或外部建图端发布为 `robot_msgs/msg/StonesElevation`）、`[1,6,3]` 固定桩心（来自导出元数据 `fixed_tops_m`）和 `[1,8]` 当前单步落点（FL、FR、RL、RR 掩码与 x、y、z、valid），输出 16 维残差动作。控制器在 200 Hz 电机步运行，每 4 步推理一次；仿真端用同一份 MJCF 重建轮心、雅可比与四轮接触力，实机改为订阅外部轮载。16 步顺序为 FL、FR、RL、RR 轮换落点，目标变化需落稳后换步。
+| 输入 | 形状 | 约定 |
+| --- | --- | --- |
+| `obs_history` | [1, 354] | 六帧本体历史，从旧到新。直行和停车时相位固定为 [0, 1] |
+| `map_pose` | [1, 5] | 机身 x、y、z（m）、cos(yaw)、sin(yaw)。仿真从 `/simulator/floating_base_state` 减去起台水平偏移 (2.98, 1.90)，地面 z = 0 |
+| `single_target` | [1, 8] | FL、FR、RL、RR 独热码，机身航向系相对落点 x、y、z，有效位。无目标时全零 |
 
-残差模式需在起始平台对正桩列后启动；仿真默认使用内置 MID-360 插件生成高程图，实机或外部建图端按 `robot_msgs/msg/StonesElevation` 发布 `/dog_w1/stones_elevation`（96×64、`resolution=0.025`、`header.frame_id=base_yaw_forward_left_up`，四通道数组行优先展开）。
+控制器每 5 ms 更新轮端阻抗和载荷分配，每 4 步推理一次。16 维网络输出用于修正腿关节位置和轮速，残差限幅分别为 ±0.015 rad 和 ±0.2 rad/s。参考速度为 0.26 m/s。MuJoCo 按关节和机身状态重建轮心、雅可比矩阵和重力补偿，不读取接触力。16 步计划按参考里程和固定 12 帧等待推进，终台自动停车。
 
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。仅 stones 需要局部高程图，其他目录使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
-梅花桩反馈测试可加 `sim_speed_factor:=0.5`，让仿真以半速运行，为雷达扫描与推理留出时间。默认 `1.0`，也支持 `0.25`。无界面可加 `headless:=true`；无人值守运行加 `keyboard:=false`。
+执行参数取自训练工作区当前 `stones_residual.py`。原始训练目录的 `params/env.yaml` 保存了调整前的值。
 
-## 雷达栅格显示
+| 参数 | 当前值 |
+| --- | --- |
+| 参考速度 `stone_speed` | 0.26 m/s |
+| 后轮换步横向移重 `lateral_shift` | 0.065 m |
+| 左后轮登台附加移重 `exit_shift` | 0.032 m |
+| 接触阻尼 `contact_d` | 20 N·s/m |
+| 支撑轮载荷分摊比例 `support_share` | 0.85 |
+| 基础支撑预压 `support_preload` | 28 N |
+| 前腿悬摆附加预压 `front_swing_preload` | 5 N |
 
-启动后，MuJoCo 窗口默认显示内置雷达插件生成、并直接供控制器使用的 `/dog_w1/stones_elevation` 局部高程图，不用先切换策略。该图以 `robot_msgs/msg/StonesElevation` 发布，与策略输入一致：`base_yaw_forward_left_up` 系、96×64、2.5 cm 栅格，四通道为相对机身高度、有效位、置信度和边缘分。颜色按相对机身高度从蓝色（−0.65 m 及以下）过渡到橙色（−0.15 m 及以上）。色块中心比测得的高程抬高 1.2 cm，减少地表遮挡。未知格不绘制，低于地表的回波也可能被遮挡。插件仍发布 `/dog_w1/lidar_elevation` 的旧 MID-360 48×48 栅格用于兼容/调试。
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。其他可用策略使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 
-加 `show_grid:=false` 可隐藏色块并保留雷达数据。`headless:=true` 时不生成色块。`lidar:=false` 会关闭内置雷达和显示，外部建图消息仍可供控制器使用。
+仿真默认实时运行。可加 `sim_speed_factor:=0.5` 或 `sim_speed_factor:=0.25` 减速，`headless:=true` 关闭窗口，`keyboard:=false` 关闭终端键盘。自动化测试可向 `/rl_sim/keyboard` 发布 `std_msgs/msg/String` 按键。
 
-![MuJoCo 梅花桩起点的雷达栅格](dog_w1_grid.png)
+## 可选雷达栅格显示
+
+内置 MID-360 插件默认关闭。加 `lidar:=true` 可查看雷达栅格，再加 `show_grid:=false` 可保留话题并隐藏色块。无界面模式不绘制色块。插件发布的 `/dog_w1/stones_elevation` 和 `/dog_w1/lidar_elevation` 只用于调试，固定六桩控制器不订阅这两路消息。
 
 ## 控制链路
 
 控制链路为 `mujoco_ros2_control/MujocoSystemInterface → controller_manager → rl_sar/RLSimController → effort interfaces`。
 关节顺序为 FR、FL、RR、RL 各 hip/thigh/calf，共 12 个腿关节，随后是 FR、FL、RR、RL 四个 foot 轮关节。
-dog_w1 的仿真控制器管理器以 500 Hz 刷新腿部位置和轮速的比例微分控制（PD）力矩。状态机仍按 0.005 秒调度，普通 HIM 策略周期为 0.02 秒，梅花桩为 0.005 秒。起立或切入普通策略时，用 0.25 秒平滑混合新旧 PD 对当前关节状态的响应。按 `P` 进入被动模式时取消过渡。
+dog_w1 的仿真控制器管理器以 500 Hz 刷新腿部位置和轮速的比例微分控制（PD）力矩。状态机仍按 0.005 秒调度，普通 HIM 和梅花桩网络的推理周期均为 0.02 秒，梅花桩执行器周期为 0.005 秒。起立或切入普通策略时，用 0.25 秒平滑混合新旧 PD 对当前关节状态的响应。按 `P` 进入被动模式时取消过渡。
 
 首次进入普通 HIM 时，用当前姿态和关节反馈填满六帧历史。普通 HIM 间直接切换时保留本体历史和上一帧动作，速度指令仍按原逻辑清零。
 
-## 使用的导出模型
+## 普通行走策略的导出模型
 
 使用训练目录：
 
@@ -57,7 +70,7 @@ dog_w1 的仿真控制器管理器以 500 Hz 刷新腿部位置和轮速的比�
 将 `policy.pt`、`policy.onnx` 和 `policy_metadata.json` 复制到 `policy/dog_w1/robot_lab/`，默认运行 TorchScript。`source.json` 记录来源；没有重新导出或修改网络权重。
 这套导出为 HIM，不等同于普通 PPO 配置中直接接单帧观测的 actor。
 
-## Actor 和 critic 的接口
+## 普通行走策略的 Actor 和 Critic 接口
 
 以下索引均为从 0 开始、右端不含的切片。当前导出 metadata 与训练 `flat_env_cfg.py`、`agents/rsl_rl_him_cfg.py` 一致。
 
@@ -109,14 +122,25 @@ HIM 内部：
 
 验证包括现有机器人回归、354→16 的真实模型推理、估计器与 actor 层尺寸、轮角掩码、腿/轮动作缩放、轮速 PD，以及相位起停/纯转向行为。描述测试同时加载四种机器人的 MJCF，核对关节和 IMU，并确认 dog_w1 的 16 个关节均有电机。
 
-新增残差模式离线测试加载 `stones_residual/policy.pt`，用合成定位、四通道高程图和轮载检查四输入推理、换步目标、里程限幅以及传感器失效拒绝。无界面 `scene_stones` 联调中，残差策略从平台中心起立后按 `5`、`W` 可连续通过六桩并停在终点平台（x 约 0.04 m 至 3.02 m，机身高度保持约 0.44 m）；实机侧仅用合成传感器数据离线测试，未启动电机。旧学生结束判据对残差模式不生效，残差模式由内部里程限幅在终点自动停车。
+六桩测试使用合成里程计验证三输入推理、航向变换、相位、里程换步和失效退出。场景描述测试核对两个场地与导出元数据的桩顶坐标。可在构建后运行
 
 ```bash
-colcon test --packages-select rl_sar --event-handlers console_direct+
-colcon test-result --verbose
+ctest --test-dir build/rl_sar -R test_rl_sim_controller --output-on-failure
+python3 src/rl_sar/test/test_sim2sim_description.py
 ```
 
-## 本次实测结果与待调项
+## 第 2400 轮六桩仿真复测
+
+无界面、实时、未开启雷达插件，两个场景各运行一次，按顺序发送 `0`、`5`、`W`。下表记录相对起台中心的终点位置，以及前进指令发出后的最低机身高度与最大横向偏移。
+
+| 场景 | 终点 x | 最低 z | 最大绝对横移 |
+| --- | --- | --- | --- |
+| `scene_stones` | 3.045 m | 0.434 m | 0.098 m |
+| `scene` | 3.046 m | 0.433 m | 0.098 m |
+
+两次均驶入终台，结束时前向速度绝对值小于 0.001 m/s。此处只检查整程轨迹、停车和历史相位，未统计 Isaac Lab 的逐轮严格合格率。
+
+## 普通行走策略历史记录
 
 构建通过，8 项 C++ 测试与四机器人描述/MJCF 检查通过。无界面 ros2_control 联调中，joint_state_broadcaster 与 rl_sim_controller 均激活，16 个关节持续发布状态，真实 HIM 模型成功加载并响应前进、转向命令。
 

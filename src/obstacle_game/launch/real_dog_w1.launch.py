@@ -14,7 +14,9 @@ def generate_launch_description():
         prefix = f"""bash -c 'exec "$@" < {os.ttyname(sys.stdin.fileno())}' real_dog_w1"""
     return LaunchDescription([
         DeclareLaunchArgument("imu_source", default_value="serial", choices=["serial", "leg"]),
+        DeclareLaunchArgument("direct_stones", default_value="false", choices=["true", "false"]),
         Node(package="rl_sar", executable="rl_real_dog_w1", output="screen",
-             prefix=prefix, parameters=[{"imu_source": LaunchConfiguration("imu_source")}],
+             prefix=prefix, parameters=[{"imu_source": LaunchConfiguration("imu_source"),
+                                         "direct_stones": LaunchConfiguration("direct_stones")}],
              on_exit=Shutdown()),
     ])

@@ -255,8 +255,8 @@ public:
     std::vector<float> history_obs;
     bool direct_stones = false;
     bool stones_ready = false;
-    std::vector<float> stones_grid, stones_centers, stones_target;
-    float stones_progress = 0, stones_yaw = 0;
+    std::vector<float> stones_map_pose, stones_target;
+    float stones_progress = 0;
     std::vector<float> ForwardHistory(const std::vector<float>& history) const;
 
     // gait clock (command-driven phase shared by training and deployment)

@@ -168,7 +168,7 @@ def generate_launch_description():
         # 屏蔽同域其它机器或残留实例发布的 /clock，避免控制器收到混合仿真时间。
         SetEnvironmentVariable("ROS_LOCALHOST_ONLY", "1"),
         DeclareLaunchArgument("robot_name", default_value="atdog3", choices=["atdog", "atdog2", "atdog3", "dog_w1"]),
-        DeclareLaunchArgument("lidar", default_value="true", choices=["true", "false"]),
+        DeclareLaunchArgument("lidar", default_value="false", choices=["true", "false"]),
         DeclareLaunchArgument("show_grid", default_value="true", choices=["true", "false"]),
         DeclareLaunchArgument("scene_name", default_value="scene"),
         DeclareLaunchArgument("sim_speed_factor", default_value="1.0", choices=["1.0", "0.5", "0.25"]),

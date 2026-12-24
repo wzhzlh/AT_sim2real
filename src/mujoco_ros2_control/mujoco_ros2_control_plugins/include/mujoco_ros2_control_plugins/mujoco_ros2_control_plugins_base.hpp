@@ -15,25 +15,11 @@
 #ifndef MUJOCO_ROS2_CONTROL_PLUGINS__PLUGIN_BASE_HPP_
 #define MUJOCO_ROS2_CONTROL_PLUGINS__PLUGIN_BASE_HPP_
 
-#include <mutex>
-#include <vector>
 #include <mujoco/mujoco.h>
 #include <rclcpp/rclcpp.hpp>
 
 namespace mujoco_ros2_control_plugins
 {
-
-// 控制线程提交可视化快照，窗口线程只读取已完成的一帧。
-struct SceneOverlay
-{
-  std::mutex mutex;
-  std::vector<mjvGeom> geoms;
-};
-
-struct SceneOverlaySource
-{
-  std::shared_ptr<SceneOverlay> overlay;
-};
 
 /**
  * @brief Base class for MuJoCo ROS 2 control plugins

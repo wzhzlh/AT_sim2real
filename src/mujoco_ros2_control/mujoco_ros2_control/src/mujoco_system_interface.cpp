@@ -2523,10 +2523,6 @@ void MujocoSystemInterface::load_mujoco_plugins()
         auto plugin = plugin_loader_->createSharedInstance(plugin_type);
         if (plugin->init(get_node()->create_sub_node(plugin_name), simulation_->model(), simulation_->data()))
         {
-          if (auto* source = dynamic_cast<mujoco_ros2_control_plugins::SceneOverlaySource*>(plugin.get()))
-          {
-            std::atomic_store(&simulation_->scene_overlay, source->overlay);
-          }
           plugin_instances_.push_back(plugin);
           RCLCPP_INFO(get_logger(), "Successfully loaded and initialized plugin: %s", plugin_name.c_str());
         }

@@ -9,7 +9,6 @@ export_windows_symbols()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(pluginlib REQUIRED)
-find_package(robot_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(glfw3 REQUIRED)
@@ -41,13 +40,11 @@ target_link_libraries(mujoco_ros2_control_plugins INTERFACE
 
 # Build the plugin library (all plugins compiled into one shared library)
 add_library(mujoco_ros2_control_plugins_impl SHARED
-  src/dog_elevation.cpp
   src/camera_plugin.cpp
 )
 target_link_libraries(mujoco_ros2_control_plugins_impl PUBLIC
   mujoco_ros2_control_plugins
   pluginlib::pluginlib
-  ${robot_msgs_TARGETS}
   ${sensor_msgs_TARGETS}
   ${std_srvs_TARGETS}
   glfw
@@ -82,6 +79,5 @@ ament_export_dependencies(mujoco_vendor rclcpp pluginlib ros2_control_cmake)
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 
 # 每次扫描需要生成 20000 条射线，默认无构建类型时也优化该翻译单元。
-set_source_files_properties(src/dog_elevation.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 
 ament_package()

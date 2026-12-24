@@ -48,7 +48,6 @@
 #include <mujoco_ros2_control_msgs/srv/set_free_joint_state.hpp>
 #include <mujoco_ros2_control_msgs/srv/set_pause.hpp>
 #include <mujoco_ros2_control_msgs/srv/step_simulation.hpp>
-#include <mujoco_ros2_control_plugins/mujoco_ros2_control_plugins_base.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 
 namespace mujoco_ros2_control
@@ -350,7 +349,6 @@ public:
     return step_count_.load();
   }
 
-  std::shared_ptr<mujoco_ros2_control_plugins::SceneOverlay> scene_overlay;
 
 private:
   /**

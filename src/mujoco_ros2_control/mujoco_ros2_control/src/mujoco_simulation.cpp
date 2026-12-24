@@ -198,26 +198,9 @@ public:
 class ROS2ControlGlfwAdapter : public mj::GlfwAdapter
 {
 public:
-  ROS2ControlGlfwAdapter(std::atomic<bool>& step_requested, MujocoSimulation& simulation)
-    : step_requested_(step_requested), simulation_(simulation)
+  ROS2ControlGlfwAdapter(std::atomic<bool>& step_requested)
+    : step_requested_(step_requested)
   {
-  }
-
-  mjvScene* scene = nullptr;
-
-  // 托管模式在 Sync() 中重建场景，Render() 开始时才追加装饰几何体。
-  bool EnsureContextSize() override
-  {
-    const bool resized = mj::GlfwAdapter::EnsureContextSize();
-    const auto overlay = std::atomic_load(&simulation_.scene_overlay);
-    if (overlay && scene && scene->ngeom < scene->maxgeom)
-    {
-      std::lock_guard<std::mutex> lock(overlay->mutex);
-      const int count = std::min<int>(overlay->geoms.size(), scene->maxgeom - scene->ngeom);
-      std::copy_n(overlay->geoms.begin(), count, scene->geoms + scene->ngeom);
-      scene->ngeom += count;
-    }
-    return resized;
   }
 
 protected:
@@ -240,7 +223,6 @@ protected:
 
 private:
   std::atomic<bool>& step_requested_;
-  MujocoSimulation& simulation_;
 };
 
 static rclcpp::Logger pluginLogger()
@@ -627,11 +609,9 @@ bool MujocoSimulation::initialize(rclcpp::Node::SharedPtr node, const std::strin
   {
     // Launch the UI loop in the background
     ui_thread_ = std::thread([this, sim_ready]() {
-      auto adapter = std::make_unique<ROS2ControlGlfwAdapter>(keyboard_step_requested_, *this);
-      auto* viewer = adapter.get();
+      auto adapter = std::make_unique<ROS2ControlGlfwAdapter>(keyboard_step_requested_);
       sim_ = std::make_unique<mj::Simulate>(std::move(adapter), &cam_, &opt_, &pert_,
                                             /* is_passive = */ false);
-      viewer->scene = &sim_->scn;
 
       // Add ros2 control icon for the taskbar
 #if AMENT_INDEX_CPP_VERSION_GTE(1, 13, 2)

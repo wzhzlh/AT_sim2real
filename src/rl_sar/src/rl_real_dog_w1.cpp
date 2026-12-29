@@ -11,6 +11,8 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
     ang_vel_axis = "body";
     ReadYaml(robot_name, "base.yaml");
     direct_stones = node_->declare_parameter<bool>("direct_stones", false);
+    direct_gap_ = node_->declare_parameter<bool>("direct_gap", false);
+    if (direct_stones && direct_gap_) throw std::runtime_error("实机只能选择一种起台坐标系");
     hardware_legs_ = node_->declare_parameter<std::vector<int64_t>>("hardware_leg_order", {0,1,2,3});
     dog_w1_hardware::ValidateMapping(hardware_legs_);
     wheel_velocity_limit_ = node_->declare_parameter<double>("wheel_velocity_limit", 30.0);
@@ -28,10 +30,10 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
     if (!factory) throw std::runtime_error("Missing dog_w1 FSM");
     fsm = *factory;
     // 打开驱动前检查所启用的模型，完成后恢复默认行走策略。
-    if (direct_stones) {
-        stones_.Subscribe(node_, *this, false);
-        config_name = "stones";
-        InitRL("dog_w1/stones");
+    if (direct_stones || direct_gap_) {
+        stones_.Subscribe(node_, *this, false, direct_gap_);
+        config_name = direct_gap_ ? "gap" : "stones";
+        InitRL("dog_w1/"+config_name);
         config_name.clear();
     }
     InitRL("dog_w1/robot_lab");
@@ -62,7 +64,7 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(params.Get<float>("dt"))),
         [this] { Tick(); });
     RCLCPP_INFO(node_->get_logger(),
-        "dog_w1 real: 0 stand, 1 walk, 2 sand, 3 bridge, 4 off, 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
+        "dog_w1 real: 0 stand, 1 walk, 2 sand, 3 bridge, 4 gap (direct_gap), 5 stones, 6 tires, 7 wall, 8 slope, 9 bar, K check, L down, P passive, W/S/A/D/Q/E velocity, space zero; waiting for motor + IMU state");
 }
 
 RLRealDogW1::~RLRealDogW1()
@@ -156,9 +158,9 @@ void RLRealDogW1::Tick()
                 control.setVel(0,0,0);
             }
         }
-        if (direct_stones) {
+        if (direct_stones || direct_gap_) {
             if (state_ready_) stones_.Read(*this, node_->now());
-            else stones_ready = false;
+            else stones_ready = gap_ready = false;
         }
         StateController(&robot_state, &robot_command);
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
@@ -186,7 +188,7 @@ void RLRealDogW1::Tick()
             RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
                 "dog_w1 policy waiting for IMU feedback");
             policy_tick_ = 0;
-        } else if (policy_active && rl_init_done && (config_name == "stones" || policy_tick_++ % params.Get<int>("decimation") == 0)) {
+        } else if (policy_active && rl_init_done && (config_name == "stones" || config_name == "gap" || policy_tick_++ % params.Get<int>("decimation") == 0)) {
             RunModel();
         } else if (!rl_init_done) {
             policy_tick_ = 0;
@@ -202,7 +204,7 @@ void RLRealDogW1::Tick()
 
 void RLRealDogW1::RunModel()
 {
-    if (config_name == "stones") {
+    if (config_name == "stones" || config_name == "gap") {
         AttitudeProtect(robot_state.imu.quaternion, 75.f, 75.f);
         stones_.Run(*this);
         return;

@@ -1,0 +1,9 @@
+[0;37m[INFO]   [0m [FSMManager] Registered type: atdog
+[0;37m[INFO]   [0m [FSMManager] Registered type: atdog2
+[0;37m[INFO]   [0m [FSMManager] Registered type: atdog3
+[0;37m[INFO]   [0m [FSMManager] Registered type: dog_w1
+[0;37m[INFO]   [0m Command-reset gait phase enabled (DogW1Phase), cycle_time=0.5
+[0;37m[INFO]   [0m Successfully loaded Torch model: /home/zhangjiayi/RL/AT_sim2real/policy/dog_w1/gap/policy.pt
+MuJoCo 3.12.0 dt=0.002 seed=123
+trial=0 pass t=8 x=1.15399 y=0.00239283 height=0.605148 min_z=0.427801 separation=0.175631 scrape=none tilt=13.3837 hold=1.276 mu=0.8 dx=0 dy=0 yaw=0 bias=0,0,0
+通过 1/1

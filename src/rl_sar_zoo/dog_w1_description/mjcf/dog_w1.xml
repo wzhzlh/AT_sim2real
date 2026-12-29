@@ -64,7 +64,7 @@
   </contact>
 
   <worldbody>
-    <body name="base" pos="3.25 1.9 0.52" childclass="dog_w1">
+    <body name="base" pos="0 0 0.35" childclass="dog_w1">
       <!-- Optical axes: right=-Y, down=-Z, forward=+X. -->
       <camera name="tag_camera" pos="0.1948 0 0.1465"
               xyaxes="0 -1 0 0 0 1" fovy="60"/>
@@ -238,6 +238,6 @@
   <keyframe>
     <!-- qpos 顺序: 自由关节(7) + 16 个关节(各腿 hip,thigh,calf,foot)，全 0 对应 URDF 装配姿态。
          用 display.launch.py 在 RViz 中调好站立零姿态后，把对应角度填到这里。 -->
-    <key name="home" qpos="3.25 1.9 0.52 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+    <key name="home" qpos="0 0 0.35 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
   </keyframe>
 </mujoco>

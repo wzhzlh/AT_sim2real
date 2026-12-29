@@ -38,3 +38,8 @@ MUJOCO_LOG.TXT
 *.tar.gz
 temp_extract*/
 
+!policy/dog_w1/gap/policy_metadata.json
+
+# Experiment artifacts & policy backups
+artifacts/dog_w1_*/
+policy/dog_w1/*_backup_*/

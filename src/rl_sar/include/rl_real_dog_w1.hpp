@@ -17,6 +17,7 @@ public:
     ~RLRealDogW1();
 private:
     DogW1Stones stones_;
+    bool direct_gap_ = false;
     rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr history_pub_;
     std::vector<float> Forward() override;
     void GetState(RobotState<float>*) override;

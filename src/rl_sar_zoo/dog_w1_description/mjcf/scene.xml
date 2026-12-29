@@ -2,10 +2,7 @@
   <option gravity="0 0 -9.81" />
   <include file="dog_w1.xml" />
 
-  <!-- Official obstacle course: 14000 x 6000 mm, centred at the origin.
-       调试起点位于梅花桩起点平台中心前方 0.27 m，朝向 +X。
-       梅花桩与独立六桩训练场景一致。 Start zone 2 is the yellow
-       platform of the ditch combination. -->
+  <!-- 14 × 6 m，场地中心为启动区 1，+X 向右，+Y 向上。 -->
   <statistic center="0 0 0.5" extent="8" />
 
   <visual>
@@ -21,6 +18,7 @@
     <default class="green"><geom rgba="0.25 0.55 0.20 1" friction="0.8 0.05 0.01" priority="1" /></default>
     <default class="yellow"><geom rgba="1.0 0.90 0.10 1" friction="0.8 0.05 0.01" priority="1" /></default>
     <default class="gray"><geom rgba="0.35 0.35 0.35 1" friction="0.8 0.05 0.01" priority="1" /></default>
+    <default class="border"><geom rgba="0 0 1 1" contype="0" conaffinity="0" /></default>
     <default class="blue"><geom rgba="0.35 0.50 0.75 1" friction="0.8 0.05 0.01" priority="1" /></default>
     <default class="red"><geom rgba="1.0 0.1 0.1 1" contype="0" conaffinity="0" /></default>
     <default class="tire"><geom type="box" size="0.055 0.065 0.0825" rgba="0.08 0.08 0.08 1" friction="0.8 0.05 0.01" priority="1" /></default>
@@ -39,10 +37,11 @@
 
     <!-- Field boundary: 14000 x 6000 mm, visual only. -->
     <body name="field_border" pos="0 0 0">
-      <geom class="green" type="box" size="0.01 3.0 0.01" pos="-7.0 0 0.01" />
-      <geom class="green" type="box" size="0.01 3.0 0.01" pos="7.0 0 0.01" />
-      <geom class="green" type="box" size="7.0 0.01 0.01" pos="0 -3.0 0.01" />
-      <geom class="green" type="box" size="7.0 0.01 0.01" pos="0 3.0 0.01" />
+      <geom class="yellow" type="box" size="7 3 0.001" pos="0 0 0" contype="0" conaffinity="0" />
+      <geom class="border" type="box" size="0.01 3.0 0.01" pos="-7.0 0 0.01" />
+      <geom class="border" type="box" size="0.01 3.0 0.01" pos="7.0 0 0.01" />
+      <geom class="border" type="box" size="7.0 0.01 0.01" pos="0 -3.0 0.01" />
+      <geom class="border" type="box" size="7.0 0.01 0.01" pos="0 3.0 0.01" />
     </body>
 
     <!-- Tire field: OD 550, ID 330, tread 165 mm, pitch 550 mm, 2x4.
@@ -164,7 +163,7 @@
          360 mm gap, 20 deg green ramp above the yellow start zone 2,
          three 320x120x800 steps extending to the right. -->
     <body name="ditch" pos="0 0 0">
-      <geom class="green" type="box" size="0.4 0.5263 0.025" pos="-6.00 -1.105 0.157" quat="0.98481 -0.17365 0 0" />
+      <geom class="green" type="box" size="0.4 0.5263 0.025" pos="-6.00 -1.114 0.1565" quat="0.98481 -0.17365 0 0" />
       <geom class="yellow" type="box" size="0.4 0.4 0.18" pos="-6.00 -2.00 0.18" />
       <geom class="red" type="box" size="0.35 0.012 0.002" pos="-6.00 -2.35 0.362" />
       <geom class="red" type="box" size="0.35 0.012 0.002" pos="-6.00 -1.65 0.362" />
@@ -264,17 +263,16 @@
       <geom class="green" type="box" size="0.7071 0.01 0.075" pos="-0.5 0.5 0.075" quat="0.92388 0 0 -0.38268" />
     </body>
 
-    <geom class="green" type="box" size="1.5 0.2 0.05" pos="-1.8 2.0 0.05" />
+    <geom class="green" type="box" size="1.5 0.2 0.05" pos="-1.5 1.9 0.05" />
 
     <!-- Top middle-right, long side along Y, before the plum piles. -->
-    <body name="high_wall" pos="1.95 1.9 0">
-      <geom class="green" type="box" size="0.04 0.4 0.15" pos="0 0 0.135" />
-      <geom class="gray" type="box" size="0.04 0.4 0.01" pos="0 0 1" />
+    <body name="high_wall" pos="1.5 1.9 0">
+      <geom class="green" type="box" size="0.04 0.4 0.15" pos="0 0 0.15" />
     </body>
 
     <!-- Bottom middle-right, after the tire field.
          Posts at +/-0.42 with 40 mm section give 800 mm clear width/length. -->
-    <body name="height_frame" pos="2.0 -1.9 0">
+    <body name="height_frame" pos="1.45 -1.9 0">
       <geom class="green" type="box" size="0.02 0.02 0.165" pos="-0.42 -0.42 0.165" />
       <geom class="green" type="box" size="0.02 0.02 0.165" pos="-0.42 0.42 0.165" />
       <geom class="green" type="box" size="0.02 0.02 0.165" pos="0.42 -0.42 0.165" />
@@ -285,37 +283,36 @@
       <geom class="green" type="box" size="0.02 0.44 0.02" pos="0.42 0 0.31" />
     </body>
 
-    <!-- 与 Isaac Lab stones_layout.py 的起点相对坐标一致。 -->
+    <!-- 全长 3.5 m，策略坐标原点保持不变，起台中心位于局部 x=0.2。 -->
     <body name="plum_piles" pos="2.98 1.9 0">
-      <geom type="box" size=".6 .6 .1" pos="0 0 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".4 .4 .1" pos=".2 0 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos=".8 .2 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos="1.1 -.2 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos="1.4 .2 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos="1.7 -.2 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos="2 .2 .1" rgba=".6 .85 .35 1"/>
       <geom type="box" size=".1 .1 .1" pos="2.3 -.2 .1" rgba=".6 .85 .35 1"/>
-      <geom type="box" size=".6 .6 .1" pos="3.1 0 .1" rgba=".6 .85 .35 1"/>
+      <geom type="box" size=".4 .4 .1" pos="2.9 0 .1" rgba=".6 .85 .35 1"/>
     </body>
 
-    <!-- Slalom: bottom-right L layout, horizontal leg at the bottom,
-         vertical leg rising on the right, three 300 mm red zones. -->
+    <!-- 绕桩中心距 900 mm，三个标记直径 300 mm。 -->
     <body name="slalom" pos="0 0 0">
-      <geom class="green" type="cylinder" size="0.05 0.05" pos="4.40 -2.00 0.05" />
-      <geom class="green" type="cylinder" size="0.05 0.05" pos="5.30 -2.00 0.05" />
-      <geom class="green" type="cylinder" size="0.05 0.05" pos="6.20 -2.00 0.05" />
-      <geom class="green" type="cylinder" size="0.05 0.05" pos="6.20 -1.10 0.05" />
-      <geom class="green" type="cylinder" size="0.05 0.05" pos="6.20 -0.20 0.05" />
-      <geom class="red" type="cylinder" size="0.15 0.001" pos="4.00 -2.00 0.002" />
-      <geom class="red" type="cylinder" size="0.15 0.001" pos="6.20 -2.20 0.002" />
-      <geom class="red" type="cylinder" size="0.15 0.001" pos="6.20 0.00 0.002" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="3.25 -1.9 0.05" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="4.15 -1.9 0.05" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="5.05 -1.9 0.05" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="5.95 -1.9 0.05" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="5.95 -1 0.05" />
+      <geom class="green" type="cylinder" size="0.05 0.05" pos="5.95 -0.1 0.05" />
+      <geom class="red" type="cylinder" size="0.15 0.001" pos="2.95 -1.9 0.002" />
+      <geom class="red" type="cylinder" size="0.15 0.001" pos="6.25 -2.2 0.002" />
+      <geom class="red" type="cylinder" size="0.15 0.001" pos="5.95 0.2 0.002" />
     </body>
 
-    <!-- Start zone 1: field centre, 500 mm dashed square. -->
     <body name="start_zone_1" pos="0 0 0">
-      <geom class="red" type="box" size="0.25 0.01 0.002" pos="0 -0.25 0.002" />
-      <geom class="red" type="box" size="0.25 0.01 0.002" pos="0 0.25 0.002" />
-      <geom class="red" type="box" size="0.01 0.25 0.002" pos="-0.25 0 0.002" />
-      <geom class="red" type="box" size="0.01 0.25 0.002" pos="0.25 0 0.002" />
+      <geom class="red" type="box" size="0.4 0.01 0.002" pos="0 -0.4 0.002" />
+      <geom class="red" type="box" size="0.4 0.01 0.002" pos="0 0.4 0.002" />
+      <geom class="red" type="box" size="0.01 0.4 0.002" pos="-0.4 0 0.002" />
+      <geom class="red" type="box" size="0.01 0.4 0.002" pos="0.4 0 0.002" />
     </body>
 
   </worldbody>

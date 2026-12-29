@@ -1,0 +1,13 @@
+Internal ctest changing into directory: /home/zhangjiayi/RL/AT_sim2real/build/rl_sar
+Test project /home/zhangjiayi/RL/AT_sim2real/build/rl_sar
+    Start 1: dog_w1_gap_crossing
+1/2 Test #1: dog_w1_gap_crossing ..............   Passed    0.62 sec
+    Start 2: test_rl_sim_controller
+2/2 Test #2: test_rl_sim_controller ...........   Passed    0.71 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Label Time Summary:
+gtest    =   0.71 sec*proc (1 test)
+
+Total Test time (real) =   1.33 sec

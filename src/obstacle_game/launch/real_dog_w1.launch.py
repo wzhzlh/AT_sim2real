@@ -15,8 +15,10 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("imu_source", default_value="serial", choices=["serial", "leg"]),
         DeclareLaunchArgument("direct_stones", default_value="false", choices=["true", "false"]),
+        DeclareLaunchArgument("direct_gap", default_value="false", choices=["true", "false"]),
         Node(package="rl_sar", executable="rl_real_dog_w1", output="screen",
              prefix=prefix, parameters=[{"imu_source": LaunchConfiguration("imu_source"),
+                                         "direct_gap": LaunchConfiguration("direct_gap"),
                                          "direct_stones": LaunchConfiguration("direct_stones")}],
              on_exit=Shutdown()),
     ])

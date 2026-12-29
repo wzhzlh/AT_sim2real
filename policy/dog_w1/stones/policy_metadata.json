@@ -42,23 +42,23 @@
       67
     ],
     "latent_dim": 154,
-    "stone_centers_shape": [
-      6,
-      3
-    ],
-    "foot_plan_dim": 8,
-    "exported_inputs": [
-      "obs_history",
-      "map_pose",
-      "single_target"
-    ],
     "full_elevation_shape": [
       86,
       24
     ],
+    "foot_plan_dim": 8,
+    "stone_centers_shape": [
+      6,
+      3
+    ],
     "embedded_constants": [
       "full_elevation",
       "stone_centers"
+    ],
+    "exported_inputs": [
+      "obs_history",
+      "map_pose",
+      "single_target"
     ]
   },
   "actor_obs_dim": 354,
@@ -269,7 +269,15 @@
             -100.0,
             100.0
           ],
-          "noise": null,
+          "noise": {
+            "type": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+            "fields": {
+              "func": "isaaclab.utils.noise.noise_model.uniform_noise",
+              "operation": "add",
+              "n_min": -0.2,
+              "n_max": 0.2
+            }
+          },
           "params": {},
           "func": "isaaclab.envs.mdp.observations.base_ang_vel",
           "modifiers": null
@@ -282,7 +290,15 @@
             -100.0,
             100.0
           ],
-          "noise": null,
+          "noise": {
+            "type": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+            "fields": {
+              "func": "isaaclab.utils.noise.noise_model.uniform_noise",
+              "operation": "add",
+              "n_min": -0.05,
+              "n_max": 0.05
+            }
+          },
           "params": {},
           "func": "isaaclab.envs.mdp.observations.projected_gravity",
           "modifiers": null
@@ -310,7 +326,15 @@
             -100.0,
             100.0
           ],
-          "noise": null,
+          "noise": {
+            "type": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+            "fields": {
+              "func": "isaaclab.utils.noise.noise_model.uniform_noise",
+              "operation": "add",
+              "n_min": -0.01,
+              "n_max": 0.01
+            }
+          },
           "params": {
             "asset_cfg": {
               "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
@@ -422,7 +446,15 @@
             -100.0,
             100.0
           ],
-          "noise": null,
+          "noise": {
+            "type": "isaaclab.utils.noise.noise_cfg.UniformNoiseCfg",
+            "fields": {
+              "func": "isaaclab.utils.noise.noise_model.uniform_noise",
+              "operation": "add",
+              "n_min": -1.5,
+              "n_max": 1.5
+            }
+          },
           "params": {
             "asset_cfg": {
               "type": "isaaclab.managers.scene_entity_cfg.SceneEntityCfg",
@@ -802,7 +834,7 @@
     },
     "history_length": 6,
     "history_layout": "time_major_oldest_to_current",
-    "policy_corruption": false,
+    "policy_corruption": true,
     "critic_corruption": false,
     "teacher_target_terms": [
       "base_ang_vel",
@@ -846,7 +878,12 @@
   },
   "gait_cycle_time": 0.5,
   "elevation_contract": {
-    "frame": "start_platform_center_xy_floor_z_forward_left_up",
+    "frame": "plum_piles_xy_floor_z_forward_left_up",
+    "platform_centers_x_m": [
+      0.2,
+      2.9
+    ],
+    "platform_size_m": 0.8,
     "cell_size_m": 0.05,
     "full_shape_xy": [
       86,

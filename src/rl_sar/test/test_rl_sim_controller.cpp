@@ -284,6 +284,52 @@ TEST(DogW1HardwareTest, MapsLegsAndWheelsInBothDirections)
     EXPECT_THROW(dog_w1_hardware::Write(command,mapping,30),std::runtime_error);
 }
 
+TEST_F(DogW1ControllerTest, GapOdometryFrameAndPrediction)
+{
+    auto node=controller.get_node();
+    DogW1Stones planner;
+    planner.Subscribe(node,controller,false,true);
+    controller.config_name="gap";
+    controller.robot_state.motor_state.q=controller.params.Get<std::vector<float>>("default_dof_pos");
+    controller.robot_state.imu.quaternion={1,0,0,0};
+    using Odom=nav_msgs::msg::Odometry;
+    auto pub=rclcpp::create_publisher<Odom>(*node,"/dog_w1/gap_odom",rclcpp::SensorDataQoS().keep_last(1));
+    Odom odom;
+    odom.header.frame_id="gap_start";
+    odom.child_frame_id="base";
+    odom.pose.pose.position.z=.606;
+    odom.pose.pose.orientation.w=1.;
+    odom.twist.twist.linear.x=.3;
+    odom.twist.twist.angular.z=.5;
+    auto stamp=node->now();
+    odom.header.stamp=stamp;
+    for (int i=0;i<40 && !controller.gap_ready;++i) {
+        pub->publish(odom);
+        rclcpp::sleep_for(std::chrono::milliseconds(2));
+        rclcpp::spin_some(node->get_node_base_interface());
+        planner.Read(controller,stamp+rclcpp::Duration::from_seconds(.01));
+    }
+    ASSERT_TRUE(controller.gap_ready);
+    EXPECT_FALSE(controller.stones_ready);
+    controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
+    controller.StateController(&controller.robot_state,&controller.robot_command);
+    ASSERT_TRUE(controller.rl_init_done);
+    controller.control.x=.3;
+    planner.Run(controller);
+    EXPECT_NEAR(controller.stones_map_pose[0],.003,1e-6);
+    EXPECT_NEAR(controller.stones_map_pose[4],std::sin(.005),1e-6);
+    planner.Read(controller,stamp+rclcpp::Duration::from_seconds(.021));
+    EXPECT_FALSE(controller.gap_ready);
+    odom.header.frame_id="stones_start";
+    odom.header.stamp=node->now();
+    pub->publish(odom);
+    rclcpp::sleep_for(std::chrono::milliseconds(3));
+    rclcpp::spin_some(node->get_node_base_interface());
+    planner.Read(controller,node->now());
+    EXPECT_FALSE(controller.gap_ready);
+    EXPECT_FALSE(controller.stones_ready);
+}
+
 TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
 {
     // 不打开串口。给实机路径注入定位和静止姿态，不需要外部轮载或高程图。
@@ -297,8 +343,9 @@ TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
     using Odom=nav_msgs::msg::Odometry;
     auto pose=rclcpp::create_publisher<Odom>(*node,"/dog_w1/stones_odom",qos);
     Odom odom;
+    odom.child_frame_id="base";
     odom.header.frame_id="stones_start";
-    odom.pose.pose.position.x=.25;
+    odom.pose.pose.position.x=.05;
     odom.pose.pose.position.z=.446;
     odom.pose.pose.orientation.w=1;
     stones.Read(controller,node->now());
@@ -325,11 +372,7 @@ TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
     EXPECT_FLOAT_EQ(controller.stones_map_pose[2],.446f);
     EXPECT_FLOAT_EQ(controller.stones_map_pose[3],1.f);
     EXPECT_FLOAT_EQ(controller.stones_map_pose[4],0.f);
-    EXPECT_FLOAT_EQ(controller.stones_target[0],1.f);
-    EXPECT_FLOAT_EQ(controller.stones_target[7],1.f);
-    EXPECT_NEAR(controller.stones_target[4],.49f,1e-5);
-    EXPECT_NEAR(controller.stones_target[5],.20f,1e-5);
-    EXPECT_NEAR(controller.stones_target[6],-.246f,1e-6);
+    EXPECT_FLOAT_EQ(controller.stones_target[7],0.f);
     auto first=controller.history_obs;
     for (int i=0;i<3;++i) stones.Run(controller);
     EXPECT_EQ(controller.history_obs,first);
@@ -337,12 +380,14 @@ TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
     EXPECT_FLOAT_EQ(controller.stones_target[0],1.f);
     EXPECT_FLOAT_EQ(controller.stones_target[7],1.f);
     EXPECT_NEAR(controller.stones_target[4],.49f,1e-5);
-    EXPECT_NEAR(controller.stones_progress,-.22*.26+193*.26*.005,1e-3);
+    EXPECT_NEAR(controller.stones_target[5],.20f,1e-5);
+    EXPECT_NEAR(controller.stones_target[6],-.246f,1e-6);
+    EXPECT_NEAR(controller.stones_progress,.20+(193*.005-.22)*.22,1e-3);
     for (auto w:controller.robot_command.motor_command.dq) EXPECT_LE(std::abs(w),12.f);
     for (int i=0;i<354;i+=59) {
         EXPECT_FLOAT_EQ(controller.history_obs[i],0.f);
         EXPECT_FLOAT_EQ(controller.history_obs[i+1],1.f);
-        EXPECT_FLOAT_EQ(controller.history_obs[i+8],.26f);
+        EXPECT_FLOAT_EQ(controller.history_obs[i+8],.22f);
     }
     odom.pose.pose.position.y=.02;
     odom.pose.pose.orientation.w=std::cos(.05);
@@ -366,7 +411,7 @@ TEST_F(DogW1ControllerTest, ResidualMapPoseAndMileageGate)
     odom.pose.pose.position.x=NAN;
     refresh();
     EXPECT_FALSE(controller.stones_ready);
-    odom.pose.pose.position.x=.25;
+    odom.pose.pose.position.x=.05;
     refresh();
     ASSERT_TRUE(controller.stones_ready);
     controller.control.x=.3;

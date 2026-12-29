@@ -93,20 +93,33 @@ def launch_setup(context):
     scene = LaunchConfiguration("scene_name").perform(context)
     headless = LaunchConfiguration("headless").perform(context).lower() == "true"
     share = Path(get_package_share_directory("rl_sar"))
+    if robot == "dog_w1":
+        spawn = {
+            "scene": "0 0 0.35",
+            "scene_gap": "-6 -2 0.71",
+            "scene_stone": "3.18 1.9 0.55",
+            "scene_stones": "3.18 1.9 0.55",
+        }
+        if scene not in spawn:
+            raise ValueError(f"dog_w1 出生点可选 {', '.join(spawn)}")
+        position = spawn[scene]
+        scene = "scene"
     description, rate = make_description(
         get_package_share_directory(robot + "_description"), share / "policy", robot, scene, headless,
         LaunchConfiguration("sim_speed_factor").perform(context)
     )
     scene_files = None
-    if robot == "dog_w1" and scene in ("scene_stones", "scene"):
-        # 梅花桩残差策略需要从平台中心滚行。只修改本次运行的副本。
-        scene_files = tempfile.TemporaryDirectory(prefix="dog_w1_stones_")
+    if robot == "dog_w1":
+        # 同步初始姿态和复位关键帧，保持原模型不变。
+        scene_files = tempfile.TemporaryDirectory(prefix="dog_w1_scene_")
         folder = Path(scene_files.name)
         root = ET.fromstring(description)
         param = root.find("./ros2_control/hardware/param[@name='mujoco_model']")
         source = Path(param.text)
         model = ET.parse(source.parent / "dog_w1.xml")
-        model.find("./worldbody/body[@name='base']").set("pos", "2.98 1.9 0.55")
+        model.find("./worldbody/body[@name='base']").set("pos", position)
+        home = model.find("./keyframe/key[@name='home']")
+        home.set("qpos", position + " " + home.get("qpos").split(maxsplit=3)[3])
         model.find("compiler").set("meshdir", str(source.parent / "assets"))
         model.write(folder / "dog_w1.xml")
         (folder / source.name).write_bytes(source.read_bytes())
@@ -164,6 +177,7 @@ def generate_launch_description():
         # 屏蔽同域其它机器或残留实例发布的 /clock，避免控制器收到混合仿真时间。
         SetEnvironmentVariable("ROS_LOCALHOST_ONLY", "1"),
         DeclareLaunchArgument("robot_name", default_value="atdog3", choices=["atdog", "atdog2", "atdog3", "dog_w1"]),
+        DeclareLaunchArgument("localization_source", default_value="sim", choices=["sim", "stones", "gap"]),
         DeclareLaunchArgument("scene_name", default_value="scene"),
         DeclareLaunchArgument("sim_speed_factor", default_value="1.0", choices=["1.0", "0.5", "0.25"]),
         DeclareLaunchArgument("headless", default_value="false", choices=["true", "false"]),

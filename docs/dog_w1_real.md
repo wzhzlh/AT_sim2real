@@ -11,6 +11,25 @@ source install/setup.bash
 ros2 launch obstacle_game real_dog_w1.launch.py
 ```
 
+## 外部激光惯性定位（LiDAR-Inertial Odometry）
+
+先用 dogdingwei 加载对应的现场先验地图，检查诊断为 NORMAL、未锁存故障且位于起台包络内。两种模式默认关闭，`direct_gap` 与 `direct_stones` 互斥。仅在仿真完成过闭环测试，实机需另行标定外参并验证延迟和定位精度。
+
+| 任务 | 定位启动参数 | 定位话题 | 参考系 | 按键 |
+| --- | --- | --- | --- | --- |
+| 沟壑 | `course:=gap` | `/dog_w1/gap_odom` | `gap_start → base` | 4 |
+| 梅花桩 | `course:=stones` | `/dog_w1/stones_odom` | `stones_start → base` | 5 |
+
+两路均为 200 Hz 目标频率的 `nav_msgs/msg/Odometry`。机身线速度与角速度均使用机身坐标，部署端补偿从估计时间到当前控制拍的运动。超前超过 2 ms、数据年龄或接收间隔超过 20 ms 时拒绝。策略运行中定位失效将撤销轮速并请求回站立，悬腿时仍有失稳风险。
+
+### 沟壑
+
+```bash
+ros2 launch obstacle_game real_dog_w1.launch.py direct_gap:=true
+```
+
+起立站稳后按 `4`，再按 `W` 进入跨沟序列。以黄色启动区 2 中心地面投影为原点，+X 朝对岸，无额外 X 偏置。平台顶高 0.36 m，沟沿 X 为 0.40、0.76 m。使用[第 600 轮沟壑策略](../policy/dog_w1/gap/README.md)。
+
 ## 固定六桩残差模式（Residual）
 
 默认关闭。使用以下启动命令启用按键 `5`，启动时会在打开硬件驱动前验证六桩和普通行走两个模型。
@@ -19,19 +38,19 @@ ros2 launch obstacle_game real_dog_w1.launch.py
 ros2 launch obstacle_game real_dog_w1.launch.py direct_stones:=true
 ```
 
-`policy/dog_w1/stones/policy.pt` 是第 2400 轮导出模型。详见[三输入与执行参数](dog_w1_sim2sim.md#固定六桩残差策略residual)。模型内置固定地图和桩心，不能根据现场点云修正桩位。地面为 z = 0，起台、桩顶、终台均为 z = 0.20 m，桩顶边长为 0.20 m。起台中心为水平原点，x 向前、y 向左，六桩中心依次为 (0.8, 0.2)、(1.1, −0.2)、(1.4, 0.2)、(1.7, −0.2)、(2.0, 0.2)、(2.3, −0.2) m。
+`policy/dog_w1/stones/policy.pt` 是第 3400 轮导出模型。新版仅在仿真中验收，未验证实机。详见[三输入与执行参数](dog_w1_sim2sim.md#固定六桩残差策略residual)。模型内置固定地图和桩心，不能根据现场点云修正桩位。地面为 z = 0，起台、桩顶、终台均为 z = 0.20 m，桩顶边长为 0.20 m。外部定位 `stones_start` 以起台中心为水平原点，x 向前、y 向左。控制器将 x 加 0.20 m 转入策略坐标，发布端不要重复加偏移。策略坐标中，两端平台边长均为 0.80 m，中心 x 为 0.20 m 和 2.90 m，六桩中心依次为 (0.8, 0.2)、(1.1, −0.2)、(1.4, 0.2)、(1.7, −0.2)、(2.0, 0.2)、(2.3, −0.2) m。
 
 除电机和惯性测量单元（IMU）反馈外，还需外部节点持续发布以下数据。部署程序不提供实机定位，也不需要轮载采集，不订阅 `/dog_w1/stones_elevation` 或 `/dog_w1/wheel_loads`。
 
 | 话题 | 类型 | 约定 |
 | --- | --- | --- |
-| `/dog_w1/stones_odom` | `nav_msgs/msg/Odometry` | `header.frame_id=stones_start`。提供已补偿安装外参的机身原点位姿、单位四元数和机体系线速度。时间戳允许提前 20 ms，超过 100 ms 过期 |
+| `/dog_w1/stones_odom` | `nav_msgs/msg/Odometry` | `header.frame_id=stones_start`。提供已补偿安装外参的机身原点位姿、单位四元数和机体系线速度。时间戳最多提前 2 ms，超过 20 ms 过期 |
 
 按 `0` 起立，在起台中心对正桩列并站稳后按 `5`。定位或机身状态无效时无法进入，运行中失效时当帧清零速度目标并请求回站立。轮心、雅可比矩阵和重力补偿由本机 MJCF 与关节、机身状态计算，换步只按参考里程和固定 12 帧等待推进。
 
-按 `W` 开始按 0.26 m/s 的参考速度过桩。仅当 `x > 0.05`、`|y| < 0.1`、`|yaw| < 0.1` 时推进里程。空格清零轮速并暂停，悬腿时暂停可能失稳。按 `0` 退出策略。普通行走使用按键 `1`，六桩模式不会自动识别平地或切换策略。
+按 `W` 开始按 0.22 m/s 的参考速度过桩。仅当 `x > 0.05`、`|y| < 0.1`、`|yaw| < 0.1` 时推进里程。空格清零轮速并暂停，悬腿时暂停可能失稳。按 `0` 退出策略。普通行走使用按键 `1`，六桩模式不会自动识别平地或切换策略。
 
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 初始为被动模式，策略推理要求有效的电机和 IMU 反馈。
 
 ## IMU 与硬件腿序

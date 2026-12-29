@@ -15,7 +15,8 @@ inline const char* PolicyForKey(const RL& rl, Input::Keyboard key)
     if (key < Input::Keyboard::Num1 || key > Input::Keyboard::Num9) return nullptr;
     const auto* policy = policies[static_cast<int>(key) - static_cast<int>(Input::Keyboard::Num1)];
     if (key == Input::Keyboard::Num4) {
-        std::cout << LOGGER::WARNING << "gap 未启用" << std::endl;
+        if (rl.gap_ready) return policy;
+        std::cout << LOGGER::WARNING << "越沟需要启用沟壑模式并取得启动区 2 的有效定位" << std::endl;
         return nullptr;
     }
     if (key != Input::Keyboard::Num5) return policy;
@@ -191,7 +192,7 @@ public:
         rl.output_dof_tau_queue.clear();
         try {
             rl.InitRL(rl.robot_name + "/" + rl.config_name);
-            if (rl.config_name == "stones") rl.control.setVel(0.f, 0.f, 0.f);
+            if (rl.config_name == "stones" || rl.config_name == "gap") rl.control.setVel(0.f, 0.f, 0.f);
             loaded_ = true;
             rl.rl_init_done = true;
             // InitRL resizes state buffers; the next control update refreshes them.
@@ -209,8 +210,8 @@ public:
             return;
         }
         if (!loaded_) return;
-        if (rl.config_name == "stones" && !rl.stones_ready) {
-            std::cout << LOGGER::WARNING << "梅花桩机身状态或定位失效，退出策略回到站立" << std::endl;
+        if ((rl.config_name == "stones" && !rl.stones_ready) || (rl.config_name == "gap" && !rl.gap_ready)) {
+            std::cout << LOGGER::WARNING << "静态地图机身状态或定位失效，退出策略回到站立" << std::endl;
             rl.rl_init_done = false;
             rl.control.setVel(0, 0, 0);
             // 状态机下一周期才进入站立，当前周期先撤销轮速指令。

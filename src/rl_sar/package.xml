@@ -26,6 +26,7 @@
     <depend>nav_msgs</depend>
     <depend>mujoco_vendor</depend>
     <depend>sensor_msgs</depend>
+    <depend>rosgraph_msgs</depend>
     <depend>yaml-cpp</depend>
     <depend>robot_msgs</depend>
     <depend>geometry_msgs</depend>

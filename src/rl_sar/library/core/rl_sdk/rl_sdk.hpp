@@ -255,6 +255,7 @@ public:
     std::vector<float> history_obs;
     bool direct_stones = false;
     bool stones_ready = false;
+    bool gap_ready = false;
     std::vector<float> stones_map_pose, stones_target;
     float stones_progress = 0;
     std::vector<float> ForwardHistory(const std::vector<float>& history) const;

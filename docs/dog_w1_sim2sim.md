@@ -1,5 +1,10 @@
 # dog_w1 ros2_control sim2sim
 
+## 雷达定位闭环
+
+`sim2sim_ros2_control.launch.py` 的 `localization_source` 默认为 `sim`，使用仿真位姿。指定 `stones` 或 `gap` 时需由外部定位节点提供对应里程计，失效时退出障碍策略。独立 MuJoCo 程序的 `--lio` 则直接生成仿真雷达和 IMU 数据，联调步骤和实际结果见[闭环验收记录](../artifacts/dog_w1_lio/REPORT.md)。
+
+
 实机入口与硬件映射见 [dog_w1 实机部署](dog_w1_real.md)。
 
 ## 启动
@@ -13,37 +18,42 @@ ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:
 
 ## 固定六桩残差策略（Residual）
 
-综合场地 `scene` 和独立场地 `scene_stones` 使用相同的六桩布局。启动时只修改临时模型副本，把机身出生点设为 `2.98 1.9 0.55`。单独复测六桩可运行
+所有出生点共用 `scene.xml`，朝向 +X。`scene` 对应启动区 1，`scene_gap` 对应沟前平台，`scene_stone`（兼容 `scene_stones`）对应梅花桩起台。起台中心为 (3.18, 1.90)，在策略坐标系中 x = 0.20 m。单独复测六桩可运行
 
 ```bash
-ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene_stones
+ros2 launch rl_sar sim2sim_ros2_control.launch.py robot_name:=dog_w1 scene_name:=scene_stone
 ```
 
 按 `0` 起立，站稳后按 `5`，确认加载 `policy/dog_w1/stones/policy.pt` 后按 `W`。控制器只在 `x > 0.05`、`|y| < 0.1`、`|yaw| < 0.1` 时推进里程。空格清零轮速并暂停，悬腿时暂停可能失稳。按 `0` 退出策略回站立。
 
-模型和元数据取自 `AT_robot_lab/logs/rsl_rl/atdog_dog_w1_stones_ppo/2026-12-22_17-57-05_fixed_residual/exported/`，对应 `model_2400.pt`。TorchScript 内置 86 × 24 静态高程图和六个桩心，栅格分辨率为 0.05 m。两端共用以下输入顺序。
+模型和元数据取自 `AT_robot_lab/logs/rsl_rl/atdog_dog_w1_stones_ppo/2026-12-28_19-40-55_fixed_residual/exported/`，对应 `model_3400.pt`。TorchScript 内置 86 × 24 静态高程图和六个桩心，栅格分辨率为 0.05 m。两端共用以下输入顺序。
 
 | 输入 | 形状 | 约定 |
 | --- | --- | --- |
 | `obs_history` | [1, 354] | 六帧本体历史，从旧到新。直行和停车时相位固定为 [0, 1] |
-| `map_pose` | [1, 5] | 机身 x、y、z（m）、cos(yaw)、sin(yaw)。仿真从 `/simulator/floating_base_state` 减去起台水平偏移 (2.98, 1.90)，地面 z = 0 |
+| `map_pose` | [1, 5] | 机身 x、y、z（m）、cos(yaw)、sin(yaw)。仿真从 `/simulator/floating_base_state` 减去策略原点偏移 (2.98, 1.90)，地面 z = 0 |
 | `single_target` | [1, 8] | FL、FR、RL、RR 独热码，机身航向系相对落点 x、y、z，有效位。无目标时全零 |
 
-控制器每 5 ms 更新轮端阻抗和载荷分配，每 4 步推理一次。16 维网络输出用于修正腿关节位置和轮速，残差限幅分别为 ±0.015 rad 和 ±0.2 rad/s。参考速度为 0.26 m/s。MuJoCo 按关节和机身状态重建轮心、雅可比矩阵和重力补偿，不读取接触力。16 步计划按参考里程和固定 12 帧等待推进，终台自动停车。
+控制器每 5 ms 更新轮端阻抗和载荷分配，每 4 步推理一次。16 维网络输出用于修正腿关节位置和轮速，残差限幅分别为 ±0.015 rad 和 ±0.2 rad/s。参考速度为 0.22 m/s。MuJoCo 按关节和机身状态重建轮心、雅可比矩阵和重力补偿，不读取接触力。16 步计划按参考里程和固定 12 帧等待推进，终台自动停车。
 
-执行参数取自训练工作区当前 `stones_residual.py`。原始训练目录的 `params/env.yaml` 保存了调整前的值。
+沿用训练工作区 `stones_residual.py` 的落点和换步表。部署端按三轮支撑重新标定移重、阻抗和预压。在 MuJoCo 中，起台前段额外提高机身参考 22 mm，参考里程从 0.80 m 到 1.00 m 时线性退回。共桩时，同侧轮心纵向距离小于 190 mm 会触发反向补偿，单轮修正量上限 25 mm。步序和目标表保持不变，终台机身参考 x 为 2.97 m。
 
-| 参数 | 当前值 |
+移重命令随摆动进度平滑变化，200 Hz 一阶滤波系数为 0.16。对支撑轮，先由重力补偿和阻抗误差估计可用的竖向载荷，再分别限制前后、左右两个分力。控制器不使用接触传感器或仿真器的接触状态。
+
+| 执行参数 | 梅花桩当前值 |
 | --- | --- |
-| 参考速度 `stone_speed` | 0.26 m/s |
-| 后轮换步横向移重 `lateral_shift` | 0.065 m |
-| 左后轮登台附加移重 `exit_shift` | 0.032 m |
-| 接触阻尼 `contact_d` | 20 N·s/m |
-| 支撑轮载荷分摊比例 `support_share` | 0.85 |
-| 基础支撑预压 `support_preload` | 28 N |
-| 前腿悬摆附加预压 `front_swing_preload` | 5 N |
+| 参考速度 | 0.22 m/s |
+| 前轮、后轮摆动高度参考增量 | 68、55 mm |
+| 后轮起步横移、左后轮登台附加横移 | 40、8 mm |
+| 摆动窗口内前轮、后轮附加横移 | 24、44 mm |
+| 轮端阻抗刚度 X、Y、Z | 1000、930、1425 N/m |
+| 竖向速度反馈增益 | 10.5 N·s/m |
+| 交接、前轮摆动、后轮摆动的预压参考 | 27、25.5、28 N |
+| 水平分力单轴上限 | 估计竖向载荷的 30% |
 
-同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` 预留、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。其他可用策略使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
+独立动力学验收复用同一个程序。梅花桩使用 `ros2 run rl_sar dog_w1_gap --stones 1`，沟壑使用 `ros2 run rl_sar dog_w1_gap 1`。梅花桩按 500 Hz 核查 16 个指令窗口内的三只指定支撑轮，任一物理步失载即失败。给定轨迹文件时，额外保存 `.support.csv`，时刻对应积分起点。支撑力只用于验收。雷达闭环的原始里程计和策略输入分别记录在 `.odom.csv` 和 `.pose.csv`。详见[三轮支撑与横向定位验收](../artifacts/dog_w1_tripod/REPORT.md)。
+
+同终端按 `0` 起立，站稳后按 `1` 默认 walk（robot_lab）、`2` sand、`3` bridge、`4` gap、`5` stones、`6` tires、`7` wall、`8` slope、`9` bar。策略间可直接切换，切换时重新加载模型并清零速度指令。其他可用策略使用单输入 HIM。站立时按 `K` 自检，`L` 趴下，`P` 被动模式。`W/S` 前后、`A/D` 横移、`Q/E` 转向，空格归零。
 
 仿真默认实时运行。可加 `sim_speed_factor:=0.5` 或 `sim_speed_factor:=0.25` 减速，`headless:=true` 关闭窗口，`keyboard:=false` 关闭终端键盘。自动化测试可向 `/rl_sim/keyboard` 发布 `std_msgs/msg/String` 按键。
 
@@ -131,7 +141,7 @@ python3 src/rl_sar/test/test_sim2sim_description.py
 
 ## 第 2400 轮六桩仿真复测
 
-无界面、实时、未开启雷达插件，两个场景各运行一次，按顺序发送 `0`、`5`、`W`。下表记录相对起台中心的终点位置，以及前进指令发出后的最低机身高度与最大横向偏移。
+以下为旧版 1.2 m 平台的历史数据。无界面、实时、未开启雷达插件，两个场景各运行一次，按顺序发送 `0`、`5`、`W`。下表记录相对起台中心的终点位置，以及前进指令发出后的最低机身高度与最大横向偏移。
 
 | 场景 | 终点 x | 最低 z | 最大绝对横移 |
 | --- | --- | --- | --- |

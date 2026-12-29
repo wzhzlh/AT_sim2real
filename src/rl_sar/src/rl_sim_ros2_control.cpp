@@ -33,6 +33,7 @@ Input::Keyboard ParseKey(const std::string& text)
 controller_interface::CallbackReturn RLSimController::on_init()
 {
     auto_declare<std::string>("robot_name", "atdog3");
+    auto_declare<std::string>("localization_source", "sim");
     auto_declare<std::string>("imu_name", "imu");
     auto_declare<std::string>("cmd_vel_topic", "/cmd_vel");
     auto_declare<std::string>("keyboard_topic", "/rl_sim/keyboard");
@@ -57,7 +58,10 @@ controller_interface::CallbackReturn RLSimController::on_configure(const rclcpp_
         // Runtime buffers only; the FSM is built on activation so it is created once.
         Reset();
         if (robot_name == "dog_w1") {
-            stones_.Subscribe(get_node(), *this, true);
+            const auto source=get_node()->get_parameter("localization_source").as_string();
+            if (source!="sim" && source!="stones" && source!="gap")
+                throw std::runtime_error("定位源应为 sim、stones 或 gap");
+            stones_.Subscribe(get_node(), *this, source=="sim", source=="gap");
             history_pub_ = rclcpp::create_publisher<std_msgs::msg::Float32MultiArray>(
                 *get_node(), "/dog_w1/policy_history", rclcpp::SensorDataQoS().keep_last(1));
         } else
@@ -267,14 +271,14 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                 auto actions = obs.actions;
                 StateController(&robot_state, &robot_command);
                 if (rl_init_done && config_name != previous_policy) {
-                    if (previous_policy == "stones" || config_name == "stones") {
+                    if (previous_policy == "stones" || previous_policy == "gap" || (config_name == "stones" || config_name == "gap")) {
                         history_obs.clear();
                     } else {
                         history_obs_buf = std::move(history);
                         obs.actions = std::move(actions);
                     }
                     start_pd_ = applied_pd_;
-                    blend_start_ = config_name == "stones" && rl_init_done ? -1.0 : time;
+                    blend_start_ = (config_name == "stones" || config_name == "gap") && rl_init_done ? -1.0 : time;
                 }
             } else {
                 StateController(&robot_state, &robot_command);
@@ -284,14 +288,14 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
                 const auto& state = fsm.current_state_->GetStateName();
                 if (state == "RLFSMStateGetUp" || rl_init_done) {
                     start_pd_ = applied_pd_;
-                    blend_start_ = config_name == "stones" && rl_init_done ? -1.0 : time;
+                    blend_start_ = (config_name == "stones" || config_name == "gap") && rl_init_done ? -1.0 : time;
                 } else {
                     blend_start_ = -1.0;
                 }
             }
             // 切换时清除上一策略的指令，等待新的 W 或 cmd_vel。
-            if (robot_name == "dog_w1" && config_name == "stones" && rl_init_done &&
-                episode_length_buf == 0 && control.current_keyboard == Input::Keyboard::Num5)
+            if (robot_name == "dog_w1" && (config_name == "stones" || config_name == "gap") && rl_init_done &&
+                episode_length_buf == 0 && (control.current_keyboard == Input::Keyboard::Num5 || control.current_keyboard == Input::Keyboard::Num4))
                 control.setVel(0.f, 0.f, 0.f);
             if (rl_init_done)
                 RCLCPP_INFO_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 500,
@@ -301,7 +305,7 @@ controller_interface::return_type RLSimController::update(const rclcpp::Time& st
             control.current_gamepad = Input::Gamepad::None;
             next_control_ += control_dt_;
             if (next_control_ <= time) next_control_ = time + control_dt_;
-            if (robot_name == "dog_w1" && config_name == "stones" && rl_init_done) {
+            if (robot_name == "dog_w1" && (config_name == "stones" || config_name == "gap") && rl_init_done) {
                 RunModel();
                 next_policy_ = next_control_;
             } else if (time + 1e-7 >= next_policy_) {
@@ -324,7 +328,7 @@ void RLSimController::RunModel()
 {
     if (this->rl_init_done && simulation_running)
     {
-        if (robot_name == "dog_w1" && config_name == "stones") {
+        if (robot_name == "dog_w1" && (config_name == "stones" || config_name == "gap")) {
             stones_.Run(*this);
             return;
         }

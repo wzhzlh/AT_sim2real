@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <thread>
 #include <iomanip>
 #include <deque>
 #include <cstring>
@@ -24,10 +25,39 @@ int main(int argc, char** argv)
     if (external) {argc-=2; argv+=2;}
     const bool lio=argc>1 && std::string(argv[1])=="--lio";
     if (lio) {--argc; ++argv;}
+    const bool realtime=lio && argc>1 && std::string(argv[1])=="--realtime";
+    if (realtime) {--argc; ++argv;}
+    // 只改变整帧打包时长，保留每 5 ms 的射线数、时间戳和整帧丢失概率。
+    const bool set_hz=lio && argc>2 && std::string(argv[1])=="--cloud-hz";
+    const int cloud_hz=set_hz ? std::stoi(argv[2]) : 20;
+    if (set_hz) {argc-=2; argv+=2;}
+    if (cloud_hz!=20 && cloud_hz!=25 && cloud_hz!=50) return 2;
+    const int slots=200/cloud_hz;
+    const bool perturb=argc>1 && std::string(argv[1])=="--perturb";
+    if (perturb) {--argc; ++argv;}
+    const bool sensor=argc>3 && std::string(argv[1])=="--sensor";
+    const double range_mm=sensor ? std::stod(argv[2]) : 0.;
+    const double dropout=sensor ? std::stod(argv[3]) : 0.;
+    if (sensor) {
+        if (!lio || !(range_mm>=0. && range_mm<=100. && dropout>=0. && dropout<=1.)) return 2;
+        argc-=3; argv+=3;
+    }
+    const bool mismatch=argc>4 && std::string(argv[1])=="--mismatch";
+    const double offset_mm=mismatch ? std::stod(argv[2]) : 0.;
+    const double height_mm=mismatch ? std::stod(argv[3]) : 0.;
+    const double payload=mismatch ? std::stod(argv[4]) : 0.;
+    if (mismatch) {
+        if (!(std::abs(payload)<=2. && std::abs(offset_mm)<=30. && std::abs(height_mm)<=15.) ||
+            (!stones && (offset_mm || height_mm))) return 2;
+        argc-=4; argv+=4;
+    }
     const int trials=argc>1 ? std::stoi(argv[1]) : 1;
     const unsigned seed=argc>2 ? std::stoul(argv[2]) : 4827;
     if (trials<1) return 2;
-    std::mt19937 rng(seed);
+    // 分开采样，保持同种子的射线方向序列一致。
+    std::mt19937 rng(seed), start_rng(seed+17), noise_rng(seed+23), loss_rng(seed+31);
+    std::normal_distribution<double> noise;
+    int lost=0, frames=0;
     std::uniform_real_distribution<double> jitter(-1.,1.);
     std::ofstream trace, estimates, contacts, raw_odom;
     const bool stress=argc>3 && std::string(argv[3])=="--stress";
@@ -91,7 +121,31 @@ int main(int argc, char** argv)
     auto limits=rl.params.Get<std::vector<float>>("torque_limits");
     auto file=std::filesystem::path(POLICY_DIR).parent_path()/"src/rl_sar_zoo/dog_w1_description/mjcf/scene.xml";
     char error[1024]{};
-    std::unique_ptr<mjModel,decltype(&mj_deleteModel)> model(mj_loadXML(file.c_str(),nullptr,error,sizeof(error)),mj_deleteModel);
+    std::unique_ptr<mjModel,decltype(&mj_deleteModel)> model(nullptr,mj_deleteModel);
+    if (mismatch) {
+        // 编译前改变碰撞体位置，确保包围盒和射线一致。策略内的静态地图不变。
+        std::unique_ptr<mjSpec,decltype(&mj_deleteSpec)> spec(mj_parseXML(file.c_str(),nullptr,error,sizeof(error)),mj_deleteSpec);
+        if (!spec) throw std::runtime_error(error);
+        auto* base=mjs_findBody(spec.get(),"base");
+        if (!base) throw std::runtime_error("找不到机身");
+        base->mass+=payload;  // 在机身质心加减点质量
+        if (stones) {
+            auto* piles=mjs_findBody(spec.get(),"plum_piles");
+            if (!piles) throw std::runtime_error("找不到梅花桩");
+            int i=0;
+            for (auto* child=mjs_firstChild(piles,mjOBJ_GEOM,0);child;child=mjs_nextChild(piles,child,0),++i) {
+                if (i<1 || i>6) continue;
+                auto* geom=mjs_asGeom(child);
+                const int sign=i%2 ? 1 : -1;
+                geom->pos[0]+=sign*.001*offset_mm;
+                geom->pos[1]+=(i%4<2 ? 1 : -1)*.001*offset_mm;
+                geom->pos[2]+=sign*.001*height_mm;
+            }
+            if (i!=8) throw std::runtime_error("桩数不符");
+        }
+        model.reset(mj_compile(spec.get(),nullptr));
+        if (!model) throw std::runtime_error(mjs_getError(spec.get()));
+    } else model.reset(mj_loadXML(file.c_str(),nullptr,error,sizeof(error)));
     auto* m=model.get();
     if (!m || m->nq!=23 || m->nv!=22 || m->nu!=16) throw std::runtime_error(std::string("场景错误 ")+error);
     std::unique_ptr<mjData,decltype(&mj_deleteData)> data(mj_makeData(m),mj_deleteData);
@@ -112,6 +166,8 @@ int main(int argc, char** argv)
     const double top=stones ? .20 : .36, destination=stones ? 2.90 : 1.16;
     const double duration=stones ? 20. : 8.;
     std::cout<<"task="<<rl.config_name<<" lio="<<lio<<" external="<<external<<" delay_ticks="<<delay<<" stress="<<stress<<std::endl;
+    if (mismatch) std::cout<<"offset_mm="<<offset_mm<<" height_mm="<<height_mm
+                           <<" base_kg="<<m->body_mass[mj_name2id(m,mjOBJ_BODY,"base")]<<std::endl;
     // 射线只查询静态场地，自身碰撞体仍参与动力学。
     Cloud cloud;
     if (lio) {
@@ -134,20 +190,21 @@ int main(int argc, char** argv)
         rl.episode_length_buf=0;
         rl.control.setVel(.2f,0.f,0.f);
         double dx=0.,dy=0.,yaw=0.;
-        if (trials>1) {
-            dx=.02*jitter(rng);
-            dy=.02*jitter(rng);
-            yaw=3.*mjPI/180.*jitter(rng);
+        if (trials>1 || perturb) {
+            auto& start=perturb ? start_rng : rng;
+            dx=.02*jitter(start);
+            dy=.02*jitter(start);
+            yaw=3.*mjPI/180.*jitter(start);
         }
         // 压力测试只在内存中改变场地摩擦，叠加每回合固定的三维定位偏差。
         double mu=m->geom_friction[3*first], bias[3]{};
-        if (stress) {
-            mu=.85+.15*jitter(rng);
+        if (stress || perturb) {
+            mu=.85+.15*jitter(perturb ? start_rng : rng);
             for (int g=0;g<m->ngeom;++g)
                 if (m->geom_bodyid[g]==course ||
                     (stones && std::find(feet,feet+4,m->geom_bodyid[g])!=feet+4))
                     m->geom_friction[3*g]=mu;
-            for (auto& b:bias) b=.005*jitter(rng);
+            if (stress) for (auto& b:bias) b=.005*jitter(rng);
         }
         d->qpos[0]=ox+(stones ? .20 : 0.)+dx;
         d->qpos[1]=oy+dy;
@@ -169,6 +226,10 @@ int main(int argc, char** argv)
         Vec last_vel=Vec::Zero(), previous_vel=Vec::Zero();
         // 初始化期间机身静止，在同一重置姿态下让定位端独立完成重定位。
         int tick=lio ? -800 : 0;
+        auto deadline=std::chrono::steady_clock::now();
+        auto last_cloud=deadline;
+        int consecutive_lost=0, longest_loss=0;
+        double max_cloud_gap_ms=0.;
         while (d->time < duration-1e-7) {
             if (d->time+1e-7>=next) {
                 auto& state=rl.robot_state;
@@ -179,15 +240,18 @@ int main(int argc, char** argv)
                     state.motor_state.dq[j]=d->qvel[vel[j]];
                 }
                 if (lio) {
+                    // 按绝对周期调度，避免每拍额外累加策略与积分耗时。过载时保留处理间隔，禁止突发补发。
+                    if (realtime) deadline=std::max(deadline+std::chrono::milliseconds(5),
+                                                    std::chrono::steady_clock::now()+std::chrono::microseconds(3500));
                     const rclcpp::Time now(10000000000LL+tick*5000000LL,RCL_ROS_TIME);
                     Clock clock;
                     // /clock 与 IMU 使用不同 DDS 队列。分段推进仿真时钟，传感器仍按整拍打戳。
                     clock.clock=now-rclcpp::Duration::from_nanoseconds(2000000);
                     clock_pub->publish(clock);
-                    rclcpp::sleep_for(std::chrono::milliseconds(3));
+                    rclcpp::sleep_for(std::chrono::milliseconds(realtime ? 1 : 3));
                     clock.clock=now;
                     clock_pub->publish(clock);
-                    rclcpp::sleep_for(std::chrono::milliseconds(3));
+                    rclcpp::sleep_for(std::chrono::milliseconds(realtime ? 2 : 3));
                     const Eigen::Quaterniond base(d->qpos[3],d->qpos[4],d->qpos[5],d->qpos[6]);
                     const auto R=(base*Eigen::Quaterniond(0,1,0,0)).toRotationMatrix();
                     const Vec omega=Eigen::Map<Vec>(d->qvel+3);
@@ -205,8 +269,17 @@ int main(int argc, char** argv)
                     imu.linear_acceleration.x=accel.x();
                     imu.linear_acceleration.y=accel.y();
                     imu.linear_acceleration.z=accel.z();
+                    if (sensor) {
+                        // 仅污染雷达内置 IMU，角速度 rad/s，加速度 m/s²。
+                        imu.angular_velocity.x+=.001+.002*noise(noise_rng);
+                        imu.angular_velocity.y+=-.001+.002*noise(noise_rng);
+                        imu.angular_velocity.z+=.001+.002*noise(noise_rng);
+                        imu.linear_acceleration.x+=.02+.04*noise(noise_rng);
+                        imu.linear_acceleration.y+=-.02+.04*noise(noise_rng);
+                        imu.linear_acceleration.z+=.02+.04*noise(noise_rng);
+                    }
                     imu_pub->publish(imu);
-                    const int slot=(tick+800)%10;
+                    const int slot=(tick+800)%slots;
                     if (!slot) {
                         cloud.header.stamp=now;
                         cloud.data.clear();
@@ -225,6 +298,7 @@ int main(int argc, char** argv)
                     mj_multiRay(m,d,lidar.data(),world,groups,1,-1,ids,dist,nullptr,count,15.);
                     for (int k=0;k<count;++k) {
                         if (dist[k]<=.25 || dist[k]>=15.) continue;
+                        if (sensor) dist[k]+=.001*range_mm*noise(noise_rng);
                         const Eigen::Vector3f point=(dist[k]*Eigen::Map<Vec>(local+3*k)).cast<float>();
                         // 射线按批采样，同一批共用机身位姿和时间，避免把静态回波外推到未来。
                         const uint32_t offset=slot*5000000;
@@ -233,12 +307,24 @@ int main(int argc, char** argv)
                         std::memcpy(cloud.data.data()+n,point.data(),12);
                         std::memcpy(cloud.data.data()+n+12,&offset,4);
                     }
-                    if (slot==9) {
+                    if (slot==slots-1) {
                         cloud.row_step=cloud.data.size();
                         cloud.width=cloud.row_step/16;
-                        cloud_pub->publish(cloud);
+                        ++frames;
+                        if (sensor && .5*(1.+jitter(loss_rng))<dropout) {
+                            ++lost;
+                            longest_loss=std::max(longest_loss,++consecutive_lost);
+                        } else {
+                            const auto sent=std::chrono::steady_clock::now();
+                            if (frames-lost>1) max_cloud_gap_ms=std::max(max_cloud_gap_ms,
+                                std::chrono::duration<double,std::milli>(sent-last_cloud).count());
+                            cloud_pub->publish(cloud);
+                            last_cloud=sent;
+                            consecutive_lost=0;
+                        }
                     }
-                    rclcpp::sleep_for(std::chrono::milliseconds(7));
+                    if (realtime) std::this_thread::sleep_until(deadline);
+                    else rclcpp::sleep_for(std::chrono::milliseconds(7));
                     rclcpp::spin_some(node);
                     planner.Read(rl,now);
                     if (tick++<0) continue;
@@ -263,7 +349,9 @@ int main(int argc, char** argv)
                         w.x=d->qvel[3]; w.y=d->qvel[4]; w.z=d->qvel[5];
                         samples.emplace_back(d->time,odom);
                         if (int(samples.size())>delay+1) samples.pop_front();
-                        planner.UpdatePose(rl,samples.front().second,d->time-samples.front().first);
+                        // 与 ROS 时间戳一致，防止 20 ms 整拍因浮点累积被误拒绝。
+                        const auto age_ns=std::llround((d->time-samples.front().first)*1e9);
+                        planner.UpdatePose(rl,samples.front().second,age_ns/1e9);
                     } else planner.UpdatePose(rl,odom);
                 }
                 if (!(stones ? rl.stones_ready : rl.gap_ready)) { reason="pose"; break; }
@@ -308,9 +396,10 @@ int main(int argc, char** argv)
                 const int body=a==course ? b : a;
                 const auto foot=std::find(feet,feet+4,body);
                 if (foot==feet+4) {scrape=body; continue;}
-                if (std::abs(c.pos[2]-top)>.003) continue;
                 const int bit=1<<(foot-feet);
                 const int g=c.geom[a==course ? 0 : 1];
+                const double surface=stones ? d->geom_xpos[3*g+2]+m->geom_size[3*g+2] : top;
+                if (std::abs(c.pos[2]-surface)>.003) continue;
                 bearing|=bit;
                 if (stones) {
                     double force[6];
@@ -394,6 +483,9 @@ int main(int argc, char** argv)
                  <<" separation="<<separation<<" scrape="<<(scrape<0 ? "none" : mj_id2name(m,mjOBJ_BODY,scrape))
                  <<" tilt="<<max_tilt<<" hold="<<hold<<" mu="<<mu<<" dx="<<dx<<" dy="<<dy
                  <<" yaw="<<yaw*180/mjPI<<" bias="<<bias[0]<<","<<bias[1]<<","<<bias[2];
+        if (lio) std::cout<<" realtime="<<realtime<<" cloud_hz="<<cloud_hz;
+        if (sensor) std::cout<<" range_mm="<<range_mm<<" dropped="<<lost<<"/"<<frames
+                            <<" longest_loss="<<longest_loss<<" max_cloud_gap_ms="<<max_cloud_gap_ms;
         if (stones) std::cout<<" coverage="<<covered<<" issued="<<issued<<" swings="<<swings<<" tripod="<<clean
                              <<" checked="<<checked<<" missing="<<missing<<" under="<<under
                              <<" wrong_lift="<<wrong_lift<<" min_support_N="<<(checked ? min_load : 0.);

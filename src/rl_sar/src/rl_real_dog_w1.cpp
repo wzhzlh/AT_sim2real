@@ -50,6 +50,7 @@ RLRealDogW1::RLRealDogW1(const rclcpp::Node::SharedPtr& node) : node_(node)
         [this](robot_msgs::msg::Cmd::ConstSharedPtr msg) {
             if (msg->mode < 0 || msg->mode > 2 || !std::isfinite(msg->vx) ||
                 !std::isfinite(msg->vy) || !std::isfinite(msg->vz)) return;
+            if (remote_.mode != 0 && msg->mode == 0) control.setVel(0,0,0);
             remote_ = *msg;
             remote_pending_ = true;
             remote_time_ = std::chrono::steady_clock::now();
@@ -93,7 +94,12 @@ void RLRealDogW1::GetState(RobotState<float>* state)
     state_ready_ = false;
     motor_ready_ = false;
     std::array<LegState_t,4> legs{};
-    if (!leg_driver_->get_leg_state(legs)) return;
+    uint32_t stamp;
+    if (!leg_driver_->get_leg_state(legs,stamp)) return;
+    // 下位机回显最近接收的指令时间。与 SetCommand 同源，按 uint32_t 处理毫秒回绕。
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (!sent_damping_ || static_cast<uint32_t>(ms)-stamp >= 100u) return;
     dog_w1_hardware::Read(legs, hardware_legs_, *state);
     for (const auto* values : {&state->motor_state.q, &state->motor_state.dq, &state->motor_state.tau_est})
         for (float value : *values) if (!std::isfinite(value)) return;
@@ -135,14 +141,19 @@ void RLRealDogW1::Tick()
 {
     try {
         GetState(&robot_state);
-        if (motor_ready_) {
-            had_motor_state_ = true;
-        } else if (had_motor_state_) {
-            throw std::runtime_error("dog_w1 motor feedback lost");
+        if (!motor_ready_) {
+            if (had_motor_state_) throw std::runtime_error("dog_w1 motor feedback lost");
+            // 首帧反馈可能早于下位机接收任务就绪。仅发送阻尼，等有效回显再接受新指令。
+            control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
+            remote_pending_ = false;
+            remote_.mode = 0;
+            auto& cmd = robot_command.motor_command;
+            cmd.kd = params.Get<std::vector<float>>("safety_kd");
+            SetCommand(&robot_command);
+            sent_damping_ = true;
+            return;
         }
-        // Keep the state machine running so keyboard/remote commands take effect
-        // immediately. Output gating is split below: position control needs only
-        // motor feedback, while policy inference also needs IMU data.
+        had_motor_state_ = true;
         const auto now = std::chrono::steady_clock::now();
         if (remote_pending_) {
             // Match atdog2: mode=0 keyboard, mode=1 stand, mode=2 locomotion.
@@ -162,35 +173,26 @@ void RLRealDogW1::Tick()
             if (state_ready_) stones_.Read(*this, node_->now());
             else stones_ready = gap_ready = false;
         }
+        const auto previous_policy = config_name;
+        const bool was_active = rl_init_done;
         StateController(&robot_state, &robot_command);
+        if (rl_init_done && (!was_active || previous_policy != config_name)) {
+            history_obs.clear();
+            policy_tick_ = 0;
+        }
         control.current_keyboard = control.last_keyboard = Input::Keyboard::None;
         control.current_gamepad = Input::Gamepad::None;
-        // Position-control states (passive/get-up/get-down) only need motor feedback.
-        // Policy inference additionally needs IMU data.
-        if (!motor_ready_) {
-            policy_tick_ = 0;
-            // Firmware waits for the first valid USB command before it starts
-            // publishing motor state (PA15 is pulled high by default). Send a
-            // safe damping frame to break that startup deadlock.
-            std::array<LegTarget_t,4> damping{};
-            auto kd = params.Get<std::vector<float>>("safety_kd");
-            for (int leg_id = 0; leg_id < 4; ++leg_id) {
-                for (int j = 0; j < 3; ++j)
-                    damping[leg_id].joint[j].kd = kd[leg_id * 3 + j];
-                damping[leg_id].wheel.kd = kd[12 + leg_id];
-            }
-            leg_driver_->set_leg_target(damping);
-            return;
-        }
         const bool policy_active = fsm.current_state_ &&
             fsm.current_state_->GetStateName() == "RLFSMStateRLLocomotion";
-        if (policy_active && !state_ready_) {
-            RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
-                "dog_w1 policy waiting for IMU feedback");
-            policy_tick_ = 0;
-        } else if (policy_active && rl_init_done && (config_name == "stones" || config_name == "gap" || policy_tick_++ % params.Get<int>("decimation") == 0)) {
-            RunModel();
-        } else if (!rl_init_done) {
+        if (policy_active && rl_init_done) {
+            // 不允许在 IMU 失效或超姿态后继续下发缓存动作。
+            if (!state_ready_) throw std::runtime_error("dog_w1 policy lost IMU feedback");
+            AttitudeProtect(robot_state.imu.quaternion,75.f,75.f);
+            if (control.current_keyboard == Input::Keyboard::P)
+                throw std::runtime_error("dog_w1 attitude protection");
+            if (config_name == "stones" || config_name == "gap" || policy_tick_++ % params.Get<int>("decimation") == 0)
+                RunModel();
+        } else {
             policy_tick_ = 0;
         }
         SetCommand(&robot_command);
@@ -205,7 +207,6 @@ void RLRealDogW1::Tick()
 void RLRealDogW1::RunModel()
 {
     if (config_name == "stones" || config_name == "gap") {
-        AttitudeProtect(robot_state.imu.quaternion, 75.f, 75.f);
         stones_.Run(*this);
         return;
     }
@@ -215,7 +216,6 @@ void RLRealDogW1::RunModel()
     obs.dof_pos = robot_state.motor_state.q;
     obs.dof_vel = robot_state.motor_state.dq;
     obs.commands = {control.x,control.y,control.yaw};
-    AttitudeProtect(robot_state.imu.quaternion,75.0f,75.0f);
     obs.actions = Forward();
     for (float value : obs.actions)
         if (!std::isfinite(value)) throw std::runtime_error("Non-finite policy action");

@@ -37,6 +37,7 @@ private:
     bool state_ready_ = false;
     bool remote_pending_ = false;
     bool had_motor_state_ = false;
+    bool sent_damping_ = false;
     int policy_tick_ = 0;
     float wheel_velocity_limit_ = 30.0f;
     double remote_timeout_ = 0.5;

@@ -206,11 +206,9 @@ void DogW1Stones::Run(RL& rl)
     // 只接受直行授权，零速和异常输入均不得推进里程或沿用轮速指令。
     if (!(gap ? rl.gap_ready : rl.stones_ready) || !(rl.control.x>.05 && std::abs(rl.control.y)<.1 && std::abs(rl.control.yaw)<.1) ||
         parked_ || stalled_>800) {
-        if (!rl.episode_length_buf) {
-            out.q=rl.params.Get<std::vector<float>>("default_dof_pos");
-            out.kp=rl.params.Get<std::vector<float>>("fixed_kp");
-            out.kd=rl.params.Get<std::vector<float>>("fixed_kd");
-        }
+        // 等待前进授权时延续站立或平地控制器的最后一帧腿部 PD 目标。
+        // 强行切回默认腿姿会推动轮子，导致机身滑出起台定位窗口。
+        if (!rl.episode_length_buf) std::copy_n(kd_.begin()+12,4,out.kd.begin()+12);
         std::fill(out.dq.begin(),out.dq.end(),0.f);
         std::fill(out.tau.begin(),out.tau.end(),0.f);
         return;
@@ -307,7 +305,8 @@ void DogW1Stones::Run(RL& rl)
         ahead=braking(travel_);
         for (int i=2; i<4; ++i) for (int j=0; j<4; ++j) {
             double w=std::max(0.,1.-std::abs(x-knots[i][j].begin-.017)/.222);
-            sx+=.029*w;
+            // 左后轮首次离开起台前提高前轮载荷，降低高低桩交接时的弹跳。
+            sx+=(i==2 && j==0 ? .035 : .029)*w;
             sy+=side[i]*(.040 + (i==2 && j==3 ? .008 : 0.))*w;
         }
         for (int i=0; i<2; ++i) {
@@ -323,6 +322,11 @@ void DogW1Stones::Run(RL& rl)
             double w=std::clamp(1.-(std::abs(u-.385)-.35)/.285,0.,1.);
             w=w*w*(3.-2.*w);
             sx+=(leg<2 ? -.002 : .017)*w;
+            // 末次右后轮上终台时向左前方移重心，给对角支撑轮留余量。
+            if (step_==15) {
+                sx+=.008*w;
+                sy-=.008*w;
+            }
             sy+=side[leg]*(leg<2 ? .024 : .044)*w;
         }
         shift_x_+=.16*(sx-shift_x_);
@@ -351,7 +355,7 @@ void DogW1Stones::Run(RL& rl)
         double dx=px[i]-x, swing=std::min(1.,4*lift[i]);
         V goal(dx+side[i]*.21*yaw*swing-(1-swing)*sx,
                side[i]*.202+base.y()*(.5-1.5*swing)-swing*dx*yaw+(1-swing)*sy,
-               -.17+(gap ? .075 : (i<2 ? .068 : .055))*lift[i]-sz+(gap ? .38 : .47)*(dx*gravity.x()+side[i]*.21*gravity.y()));
+               -.17+(gap ? .075 : (i<2 ? .072 : .061))*lift[i]-sz+(gap ? .38 : .47)*(dx*gravity.x()+side[i]*.21*gravity.y()));
         force[i]=(rotation*goal-rel[i]).cwiseProduct(gap ? V(1000,1000,1300) : V(1000,930,1425));
         balance.col(i)=V(1.,rel[i].x()-(gap ? .025 : -.005),rel[i].y());
     }
@@ -364,7 +368,7 @@ void DogW1Stones::Run(RL& rl)
     // 预压只依据参考抬轮相位和模型载荷，交接期间也保持另外三轮的支撑裕量。
     const double phase=lift.maxCoeff();
     const double preload=gap ? 24.+(active_ && requested<2 ? 5. : 0.)
-                             : 27.+(requested<2 ? -1.5 : 1.)*std::min(1.,12.*phase);
+                             : 25.+(requested<2 ? -1.5 : 1.)*std::min(1.,12.*phase);
     double omega[4];
     bool stance[4];
     for (int i=0; i<4; ++i) {
@@ -376,7 +380,7 @@ void DogW1Stones::Run(RL& rl)
         if (lift[i]==0.) {
             if (i<2 && (gap || x>=.32))
                 load[i]+=std::clamp((h-.002)/.004,0.,1.)*std::clamp(1000*(h-.003+.006*vel[5]),0.,35.);
-            load[i]+=std::clamp(1000*(h-.001)+(gap ? 20. : 10.5)*vel[5],0.,45.);
+            load[i]+=std::clamp(1000*(h-.001)+(gap ? 20. : 16.)*vel[5],0.,45.);
         }
         stance[i]=lift[i]==0. && (phase>0. || (requested!=i && (!gap || active_)));
         if (stance[i]) {

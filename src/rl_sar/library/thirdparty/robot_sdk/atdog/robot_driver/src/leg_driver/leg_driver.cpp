@@ -144,9 +144,26 @@ LegDriver::~LegDriver() {
 }
 
 bool LegDriver::get_leg_state(std::array<LegState_t, 4>& legs_state, uint32_t& last_time) {
-    const bool has_state = get_leg_state(legs_state);
+    // 帧时间戳和关节数据必须来自同一次接收。
+    std::lock_guard<std::mutex> lock(state_mutex_);
     last_time = this->last_time;
-    return has_state;
+    if (first_update)      // 完成首次更新后再去给电机提供数值
+        return false;
+
+    if (motor_has_error)
+        return false;
+
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            legs_state[i].joint[j].rad    = position[i][j];
+            legs_state[i].joint[j].omega  = filtered_omega[i][j];
+            legs_state[i].joint[j].torque = filtered_torque[i][j];
+        }
+        legs_state[i].wheel.rad    = filtered_wheel_rad[i];
+        legs_state[i].wheel.omega  = filtered_wheel_omega[i];
+        legs_state[i].wheel.torque = filtered_wheel_torque[i];
+    }
+    return true;
 }
 
 bool LegDriver::set_leg_target(const std::array<LegTarget_t, 4>& legs_target, uint32_t time) {
@@ -154,7 +171,7 @@ bool LegDriver::set_leg_target(const std::array<LegTarget_t, 4>& legs_target, ui
         return false;
     }
 
-    DogTargetPack_t target_pack;
+    DogTargetPack_t target_pack{};
     target_pack.pack_type = 4;
 
     if (enable_control_) { // 正常模式
@@ -178,24 +195,8 @@ bool LegDriver::set_leg_target(const std::array<LegTarget_t, 4>& legs_target, ui
 }
 
 bool LegDriver::get_leg_state(std::array<LegState_t, 4>& legs_state) {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    if (first_update)      // 完成首次更新后再去给电机提供数值
-        return false;
-
-    if (motor_has_error)
-        return false;
-
-    for (int i = 0; i < 4; ++i) {
-        for (int j = 0; j < 3; ++j) {
-            legs_state[i].joint[j].rad    = position[i][j];
-            legs_state[i].joint[j].omega  = filtered_omega[i][j];
-            legs_state[i].joint[j].torque = filtered_torque[i][j];
-        }
-        legs_state[i].wheel.rad    = filtered_wheel_rad[i];
-        legs_state[i].wheel.omega  = filtered_wheel_omega[i];
-        legs_state[i].wheel.torque = filtered_wheel_torque[i];
-    }
-    return true;
+    uint32_t stamp;
+    return get_leg_state(legs_state, stamp);
 }
 
 bool LegDriver::enable_control(bool cmd) {

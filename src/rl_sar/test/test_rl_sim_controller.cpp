@@ -314,10 +314,24 @@ TEST_F(DogW1ControllerTest, GapOdometryFrameAndPrediction)
     controller.fsm.RequestStateChange("RLFSMStateRLLocomotion");
     controller.StateController(&controller.robot_state,&controller.robot_command);
     ASSERT_TRUE(controller.rl_init_done);
+    // 等待重新授权时保持上一策略腿姿，清除速度及前馈力矩。
+    auto& cmd=controller.robot_command.motor_command;
+    cmd.q[1]=-.63f;
+    cmd.dq[12]=3.f;
+    cmd.tau[1]=1.f;
+    planner.Run(controller);
+    EXPECT_FLOAT_EQ(cmd.q[1],-.63f);
+    EXPECT_FLOAT_EQ(cmd.dq[12],0.f);
+    EXPECT_FLOAT_EQ(cmd.tau[1],0.f);
+    EXPECT_EQ(controller.episode_length_buf,0);
     controller.control.x=.3;
     planner.Run(controller);
     EXPECT_NEAR(controller.stones_map_pose[0],.003,1e-6);
     EXPECT_NEAR(controller.stones_map_pose[4],std::sin(.005),1e-6);
+    planner.UpdatePose(controller,odom,.020);
+    EXPECT_TRUE(controller.gap_ready);
+    planner.UpdatePose(controller,odom,.020000001);
+    EXPECT_FALSE(controller.gap_ready);
     planner.Read(controller,stamp+rclcpp::Duration::from_seconds(.021));
     EXPECT_FALSE(controller.gap_ready);
     odom.header.frame_id="stones_start";
